@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard - Зээлийн Туслах</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Inter', sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  
+  header {
+    background: linear-gradient(135deg, #1e40af, #3b82f6);
+    color: white;
+    padding: 28px 32px;
+    border-radius: 16px;
+    margin-bottom: 24px;
+    box-shadow: 0 4px 20px rgba(30, 64, 175, 0.15);
+  }
+  header h1 { font-size: 28px; font-weight: 700; }
+  header p { opacity: 0.9; margin-top: 6px; }
+  
+  .container { max-width: 1400px; margin: 0 auto; }
+  
+  /* Статистик */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  
+  .stat-card {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    border-left: 4px solid #3b82f6;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  .stat-card.warning { border-left-color: #f59e0b; }
+  .stat-card.danger { border-left-color: #ef4444; }
+  .stat-card.success { border-left-color: #10b981; }
+  
+  .stat-label { font-size: 13px; color: #64748b; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-value { font-size: 32px; font-weight: 700; color: #1e293b; }
+  .stat-icon { font-size: 24px; float: right; opacity: 0.4; }
+  
+  /* Тайлангууд */
+  .section {
+    background: white;
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  
+  .section-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  
+  .report-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 12px;
+  }
+  
+  .report-card {
+    border: 1.5px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 16px;
+    transition: all 0.2s;
+    cursor: pointer;
+    background: white;
+  }
+  
+  .report-card:hover {
+    border-color: #3b82f6;
+    background: #eff6ff;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
+  }
+  
+  .report-title {
+    font-weight: 600;
+    font-size: 15px;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .report-desc {
+    font-size: 13px;
+    color: #64748b;
+  }
+  
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    margin-left: 4px;
+  }
+  .badge-success { background: #d1fae5; color: #065f46; }
+  .badge-warning { background: #fef3c7; color: #92400e; }
+  .badge-danger { background: #fee2e2; color: #991b1b; }
+  .badge-info { background: #dbeafe; color: #1e40af; }
+  
+  .refresh-btn {
+    background: #3b82f6;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 14px;
+    margin-bottom: 16px;
+  }
+  
+  .refresh-btn:hover { background: #2563eb; }
+  
+  .loading { text-align: center; padding: 40px; color: #94a3b8; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>📊 Admin Dashboard</h1>
+    <p>Зээлийн Туслах AI — Удирдлагын самбар</p>
+  </header>
+  
+  <!-- Статистик -->
+  <div id="stats" class="stats-grid">
+    <div class="loading">⏳ Ачааллаж байна...</div>
+  </div>
+  
+  <!-- Тайлангууд -->
+  <div class="section">
+    <h2 class="section-title">📥 Excel тайлангууд</h2>
+    <p style="color:#64748b; margin-bottom: 16px; font-size: 14px;">
+      Доорх товчнуудаас аль нэгийг дарж өгөгдлийг Excel файл болгон татах боломжтой
+    </p>
+    
+    <div class="report-grid">
+      
+      <!-- Шинэ хүсэлт -->
+      <div class="report-card" onclick="download('/api/export/applications')">
+        <div class="report-title">📋 Шинэ зээлийн хүсэлтүүд</div>
+        <div class="report-desc">Bot-аар бүртгүүлсэн бүх шинэ хүсэлтүүд</div>
+      </div>
+      
+      <!-- Идэвхтэй зээл -->
+      <div class="report-card" onclick="download('/api/export/active')">
+        <div class="report-title">💰 Бүх идэвхтэй зээл</div>
+        <div class="report-desc">Одоогийн төлөв, үлдэгдэлтэй</div>
+      </div>
+      
+      <div class="report-card" onclick="download('/api/export/active/overdue')">
+        <div class="report-title">⚠️ Хугацаа хэтэрсэн зээлүүд <span class="badge badge-danger">Чухал</span></div>
+        <div class="report-desc">Одоогоор хэтэрсэн идэвхтэй зээлүүд</div>
+      </div>
+      
+    </div>
+  </div>
+  
+  <!-- Сунгалт -->
+  <div class="section">
+    <h2 class="section-title">🔄 Зээл сунгасан хэрэглэгчид</h2>
+    
+    <div class="report-grid">
+      <div class="report-card" onclick="download('/api/export/extensions')">
+        <div class="report-title">📊 Бүх сунгалт</div>
+        <div class="report-desc">Bot-аар сунгасан бүх зээл</div>
+      </div>
+      
+      <div class="report-card" onclick="download('/api/export/extensions/overdue')">
+        <div class="report-title">⚠️ Хугацаа хэтэрсэн ч сунгасан <span class="badge badge-warning">Анхаар</span></div>
+        <div class="report-desc">Хугацаа хэтэрсэн үед сунгалт хийсэн</div>
+      </div>
+      
+      <div class="report-card" onclick="download('/api/export/extensions/normal')">
+        <div class="report-title">✅ Хэвийн сунгалт</div>
+        <div class="report-desc">Хэвийн төлөвт сунгасан</div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Хаагдсан -->
+  <div class="section">
+    <h2 class="section-title">💳 Зээл хаасан хэрэглэгчид</h2>
+    
+    <div class="report-grid">
+      <div class="report-card" onclick="download('/api/export/closed')">
+        <div class="report-title">📊 Бүх хаасан зээлүүд</div>
+        <div class="report-desc">Bot-аар хаах хүсэлт өгсөн</div>
+      </div>
+      
+      <div class="report-card" onclick="download('/api/export/closed/overdue')">
+        <div class="report-title">⚠️ Хугацаа хэтэрсэн ч хаасан <span class="badge badge-warning">Анхаар</span></div>
+        <div class="report-desc">Хэтэрсэн зээлийг бүрэн дарж хаасан</div>
+      </div>
+      
+      <div class="report-card" onclick="download('/api/export/closed/normal')">
+        <div class="report-title">✅ Хэвийн хаасан <span class="badge badge-success">Сайн</span></div>
+        <div class="report-desc">Хугацаандаа эрт хааж дуусгасан</div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Яриа -->
+  <div class="section">
+    <h2 class="section-title">💬 Харилцагчдын яриа</h2>
+    
+    <div class="report-grid">
+      <div class="report-card" onclick="download('/api/export/conversations')">
+        <div class="report-title">📞 Бүх ярианы лог</div>
+        <div class="report-desc">Web, Facebook бүх ярилцлага</div>
+      </div>
+    </div>
+  </div>
+  
+</div>
+
+<script>
+async function loadStats() {
+  try {
+    const res = await fetch('/api/stats');
+    const stats = await res.json();
+    
+    const html = `
+      <div class="stat-card">
+        <span class="stat-icon">💬</span>
+        <div class="stat-label">Нийт яриа</div>
+        <div class="stat-value">${stats.totalConversations.toLocaleString()}</div>
+      </div>
+      <div class="stat-card success">
+        <span class="stat-icon">📋</span>
+        <div class="stat-label">Шинэ хүсэлт</div>
+        <div class="stat-value">${stats.newApplications.toLocaleString()}</div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-icon">💰</span>
+        <div class="stat-label">Идэвхтэй зээл</div>
+        <div class="stat-value">${stats.activeLoans.toLocaleString()}</div>
+      </div>
+      <div class="stat-card danger">
+        <span class="stat-icon">⚠️</span>
+        <div class="stat-label">Хугацаа хэтэрсэн</div>
+        <div class="stat-value">${stats.overdueLoans.toLocaleString()}</div>
+      </div>
+      <div class="stat-card warning">
+        <span class="stat-icon">🔄</span>
+        <div class="stat-label">Сунгалтын хүсэлт</div>
+        <div class="stat-value">${stats.extensionRequests.toLocaleString()}</div>
+      </div>
+      <div class="stat-card success">
+        <span class="stat-icon">✅</span>
+        <div class="stat-label">Хаасан зээл</div>
+        <div class="stat-value">${stats.closedLoans.toLocaleString()}</div>
+      </div>
+    `;
+    
+    document.getElementById('stats').innerHTML = html;
+  } catch (err) {
+    document.getElementById('stats').innerHTML = '<div class="loading">❌ Алдаа гарлаа</div>';
+  }
+}
+
+function download(url) {
+  window.location.href = url;
+}
+
+// Эхэлмэгц ачаалах
+loadStats();
+// 30 секунд тутамд автоматаар шинэчлэх
+setInterval(loadStats, 30000);
+</script>
+
+</body>
+</html>
