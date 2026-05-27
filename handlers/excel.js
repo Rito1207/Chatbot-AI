@@ -56,7 +56,7 @@ async function exportApplications(res) {
     { header: 'Огноо', key: 'date', width: 20 }
   ];
   
-  const data = db.getAllApplications();
+  const data = await db.getAllApplications();
   data.forEach((app, i) => {
     ws.addRow({
       id: i + 1,
@@ -82,15 +82,15 @@ async function exportExtensions(res, type = 'all') {
   
   let data, sheetName, title;
   if (type === 'overdue') {
-    data = db.getOverdueExtensions();
+    data = await db.getOverdueExtensions();
     sheetName = 'Хугацаа хэтэрсэн сунгалт';
     title = 'Хугацаа_хэтэрсэн_сунгалт';
   } else if (type === 'normal') {
-    data = db.getNormalExtensions();
+    data = await db.getNormalExtensions();
     sheetName = 'Хэвийн сунгалт';
     title = 'Хэвийн_сунгалт';
   } else {
-    data = db.getAllExtensions();
+    data = await db.getAllExtensions();
     sheetName = 'Бүх сунгалт';
     title = 'Бүх_сунгалт';
   }
@@ -137,15 +137,15 @@ async function exportClosed(res, type = 'all') {
   
   let data, sheetName, title;
   if (type === 'overdue') {
-    data = db.getOverdueClosed();
+    data = await db.getOverdueClosed();
     sheetName = 'Хугацаа хэтэрсэн ч хаасан';
     title = 'Хугацаа_хэтэрсэн_ч_хаасан';
   } else if (type === 'normal') {
-    data = db.getNormalClosed();
+    data = await db.getNormalClosed();
     sheetName = 'Хэвийн хаасан';
     title = 'Хэвийн_хаасан';
   } else {
-    data = db.getAllClosed();
+    data = await db.getAllClosed();
     sheetName = 'Бүх хаасан';
     title = 'Бүх_хаасан_зээлүүд';
   }
@@ -192,7 +192,9 @@ async function exportClosed(res, type = 'all') {
 async function exportActiveLoans(res, type = 'all') {
   const workbook = createWorkbook();
   
-  const data = type === 'overdue' ? db.getOverdueLoans() : db.getActiveLoans();
+  const data = type === 'overdue' 
+    ? await db.getOverdueLoans() 
+    : await db.getActiveLoans();
   const sheetName = type === 'overdue' ? 'Хугацаа хэтэрсэн зээлүүд' : 'Бүх идэвхтэй зээл';
   const title = type === 'overdue' ? 'Хугацаа_хэтэрсэн_зээлүүд' : 'Идэвхтэй_зээлүүд';
   
@@ -247,7 +249,7 @@ async function exportConversations(res) {
     { header: 'Эхэлсэн огноо', key: 'date', width: 20 }
   ];
   
-  const data = db.getAllConversations();
+  const data = await db.getAllConversations();
   data.forEach((conv, i) => {
     ws.addRow({
       id: i + 1,

@@ -1,20 +1,48 @@
-CREATE TABLE IF NOT EXISTS conversations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+-- ═══════════════════════════════════════════════════
+-- Chatbot AI — PostgreSQL Schema
+-- ═══════════════════════════════════════════════════
+-- ⚠️ active_loans хүснэгт хасагдсан!
+-- Зээлийн мэдээллийг loanCorpAPI-аас (port 4000) авна
+-- Энэ database-д зөвхөн chat, application, request 
+-- мэдээллийг хадгална
+-- ═══════════════════════════════════════════════════
+
+-- Хуучин хүснэгт байвал устгах
+DROP TABLE IF EXISTS closed_loans CASCADE;
+DROP TABLE IF EXISTS extension_requests CASCADE;
+DROP TABLE IF EXISTS loan_applications CASCADE;
+DROP TABLE IF EXISTS messages CASCADE;
+DROP TABLE IF EXISTS conversations CASCADE;
+
+-- ═══════════════════════════════════════════════════
+-- Чатын яриа (conversations)
+-- Хэн ямар платформоос орж ярьсаныг бүртгэнэ
+-- ═══════════════════════════════════════════════════
+CREATE TABLE conversations (
+  id SERIAL PRIMARY KEY,
   session_id TEXT NOT NULL,
   platform TEXT DEFAULT 'web',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS messages (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+-- ═══════════════════════════════════════════════════
+-- Чатын мессеж (messages)
+-- Хэрэглэгч + AI хооронд солилцсон бүх мессеж
+-- ═══════════════════════════════════════════════════
+CREATE TABLE messages (
+  id SERIAL PRIMARY KEY,
   session_id TEXT NOT NULL,
   role TEXT NOT NULL,
   content TEXT NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS loan_applications (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+-- ═══════════════════════════════════════════════════
+-- Шинэ зээлийн хүсэлтүүд (loan_applications)
+-- Chatbot-аас орсон шинэ зээл авах хүсэлтүүд
+-- ═══════════════════════════════════════════════════
+CREATE TABLE loan_applications (
+  id SERIAL PRIMARY KEY,
   session_id TEXT,
   name TEXT,
   register_number TEXT,
@@ -22,52 +50,47 @@ CREATE TABLE IF NOT EXISTS loan_applications (
   amount TEXT,
   purpose TEXT,
   status TEXT DEFAULT 'pending',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS active_loans (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  loan_number TEXT UNIQUE NOT NULL,
-  customer_name TEXT NOT NULL,
-  register_number TEXT,
-  phone TEXT NOT NULL,
-  amount INTEGER NOT NULL,
-  remaining_balance INTEGER NOT NULL,
-  monthly_payment INTEGER NOT NULL,
-  monthly_rate REAL DEFAULT 0.025,
-  total_months INTEGER NOT NULL,
-  paid_months INTEGER DEFAULT 0,
-  start_date DATE NOT NULL,
-  due_date DATE NOT NULL,
-  next_payment_date DATE,
-  status TEXT DEFAULT 'active',
-  overdue_days INTEGER DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS extension_requests (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+-- ═══════════════════════════════════════════════════
+-- Сунгах хүсэлтүүд (extension_requests)
+-- ═══════════════════════════════════════════════════
+CREATE TABLE extension_requests (
+  id SERIAL PRIMARY KEY,
   session_id TEXT,
   loan_number TEXT,
   customer_name TEXT,
   register_number TEXT,
-  was_overdue INTEGER DEFAULT 0,
+  was_overdue BOOLEAN DEFAULT FALSE,
   overdue_days_at_extension INTEGER DEFAULT 0,
   extension_months INTEGER,
   fee INTEGER,
   status TEXT DEFAULT 'pending',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS closed_loans (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+-- ═══════════════════════════════════════════════════
+-- Хаах хүсэлтүүд (closed_loans)
+-- ═══════════════════════════════════════════════════
+CREATE TABLE closed_loans (
+  id SERIAL PRIMARY KEY,
   loan_number TEXT,
   customer_name TEXT,
   register_number TEXT,
   phone TEXT,
   original_amount INTEGER,
   total_paid INTEGER,
-  was_overdue INTEGER DEFAULT 0,
+  was_overdue BOOLEAN DEFAULT FALSE,
   overdue_days_at_close INTEGER DEFAULT 0,
-  close_request_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+  close_request_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   status TEXT DEFAULT 'pending'
 );
+
+-- ═══════════════════════════════════════════════════
+-- Хайлтыг хурдасгах индексүүд
+-- ═══════════════════════════════════════════════════
+CREATE INDEX idx_messages_session ON messages(session_id);
+CREATE INDEX idx_applications_status ON loan_applications(status);
+CREATE INDEX idx_extensions_status ON extension_requests(status);
+CREATE INDEX idx_closed_loans_status ON closed_loans(status);

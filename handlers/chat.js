@@ -1,9 +1,13 @@
+// Үгийн толь бичгийг тусдаа файлаас оруулах
+const ENGLISH_TO_MONGOLIAN = require('../knowledge/dictionary');
 const LATIN_TO_CYRILLIC = [
   // 3+ үсэгтэй (заавал эхэндээ)
-  ['shch', 'щ'], ['SHCH', 'Щ'], ['Shch', 'Щ'],
+['shch', 'щ'], ['SHCH', 'Щ'], ['Shch', 'Щ'],
 
-  // ҮГ түвшний хөрвүүлэлт — нийтлэг бичигдэх үг шууд
-  // (whole-word match хийсний дараа үлдсэн хэсэг рүү тэмдэгт түвшний хөрвүүлэлт орно)
+// Ө/Ү онцгой хослолууд (албан ёсны латин)
+['oe', 'ө'], ['OE', 'Ө'], ['Oe', 'Ө'],
+['ue', 'ү'], ['UE', 'Ү'], ['Ue', 'Ү'],
+['eo', 'ө'], ['EO', 'Ө'], ['Eo', 'Ө'],
 
   // 2 үсэгтэй комбинацууд
   ['yo', 'ё'], ['YO', 'Ё'], ['Yo', 'Ё'],
@@ -17,12 +21,15 @@ const LATIN_TO_CYRILLIC = [
   ['zh', 'ж'], ['ZH', 'Ж'], ['Zh', 'Ж'],
 
   // Урт эгшгүүд
-  ['oo', 'оо'], ['OO', 'ОО'],
-  ['uu', 'уу'], ['UU', 'УУ'],
-  ['ee', 'ээ'], ['EE', 'ЭЭ'],
-  ['aa', 'аа'], ['AA', 'АА'],
-  ['ii', 'ий'], ['II', 'ИЙ'], ['Ii', 'Ий'],
-  ['yy', 'ы'], ['YY', 'Ы'], ['Yy', 'Ы'],
+['oo', 'оо'], ['OO', 'ОО'], ['Oo', 'Оо'],
+['uu', 'уу'], ['UU', 'УУ'], ['Uu', 'Уу'],
+['ee', 'ээ'], ['EE', 'ЭЭ'], ['Ee', 'Ээ'],
+['aa', 'аа'], ['AA', 'АА'], ['Aa', 'Аа'],
+['ii', 'ий'], ['II', 'ИЙ'], ['Ii', 'Ий'],
+
+// Урт өвөрмөц эгшгүүд (Ө, Ү)
+['oo', 'оо'], // зөвхөн "оо" гэдэг тохиолдол байх
+// "өө" нь зөвхөн үг түвшинд таних — учир нь "oo" нь "уу"-ийн вариант ч мөн
 
   // 1 үсэгтэй
   ['a', 'а'], ['b', 'б'], ['v', 'в'], ['g', 'г'], ['d', 'д'],
@@ -62,146 +69,6 @@ function transliterate(text) {
   return result;
 }
 
-const ENGLISH_TO_MONGOLIAN = {
-  // Англи үгс
-  'hi': 'сайн байна уу',
-  'hello': 'сайн байна уу',
-  'hey': 'сайн байна уу',
-  'thanks': 'баярлалаа',
-  'thank you': 'баярлалаа',
-  'bye': 'баяртай',
-  'goodbye': 'баяртай',
-  'yes': 'тийм',
-  'no': 'үгүй',
-  'ok': 'за',
-  'okay': 'за',
-  'help': 'тусламж',
-
-  // Латин үсгээр Монгол — заавал шууд таних 
-  'sain bn uu': 'сайн байна уу',
-  'sain bna uu': 'сайн байна уу',
-  'sn bnu': 'сайн байна уу',
-  'sn bn uu': 'сайн байна уу',
-  'sain uu': 'сайн уу',
-  'snu': 'сайн уу',
-
-  // Зээлийн төрлүүд
-  'tsalingiin zeel': 'цалингийн зээл',
-  'tsaliingiin zeel': 'цалингийн зээл',
-  'tsalin zeel': 'цалингийн зээл',
-  'tsalingiin': 'цалингийн',
-  'tsalin': 'цалин',
-
-  'biznesiin zeel': 'бизнесийн зээл',
-  'biznes zeel': 'бизнесийн зээл',
-  'business zeel': 'бизнесийн зээл',
-
-  'hereglee': 'хэрэглээ',
-  'heregleenii': 'хэрэглээний',
-  'heregleenii zeel': 'хэрэглээний зээл',
-  'consumer loan': 'хэрэглээний зээл',
-
-  // Бусад түлхүүр үгс
-  'minii zeel': 'миний зээл',
-  'mn zeel': 'миний зээл',
-  'zeel': 'зээл',
-  'zeelee': 'зээлээ',
-  'zeeliin': 'зээлийн',
-  'zeeliin medeelel': 'зээлийн мэдээлэл',
-
-  'oyutan': 'оюутан',
-  'oytn': 'оюутан',
-  'student': 'оюутан',
-
-  'mashin': 'машин',
-  'awto': 'машин',
-  'auto': 'машин',
-  'car': 'машин',
-
-  'oron suuts': 'орон сууц',
-  'oron suutsni zeel': 'орон сууцны зээл',
-  'orn sts': 'орон сууц',
-  'bair': 'байр',
-  'baishin': 'байшин',
-  'house': 'байр',
-
-  'baritsaa': 'барьцаа',
-  'collateral': 'барьцаа',
-
-  'nas': 'нас',
-  'age': 'нас',
-
-  'utas': 'утас',
-  'phone': 'утас',
-  'hayag': 'хаяг',
-  'address': 'хаяг',
-
-  'bichig barimt': 'бичиг баримт',
-  'document': 'бичиг баримт',
-  'baimt': 'баримт',
-  'barimt': 'баримт',
-
-  'kredit tuuh': 'кредит түүх',
-  'kredit': 'кредит',
-  'credit history': 'кредит түүх',
-  'credit': 'кредит',
-
-  'orlogo': 'орлого',
-  'income': 'орлого',
-
-  'sungah': 'сунгах',
-  'sungalt': 'сунгалт',
-  'sungalt hiij bolhu?': 'сунгалт хийж болохуу?',
-  'sungalt hiij bolohuu?': 'сунгалт хийж болохуу?',
-  'sungakh': 'сунгах',
-  'extend': 'сунгах',
-
-  'haah': 'хаах',
-  'hakh': 'хаах',
-  'close': 'хаах',
-
-  'tuluh': 'төлөх',
-  'tulukh': 'төлөх',
-  'tulbur': 'төлбөр',
-  'pay': 'төлөх',
-  'payment': 'төлбөр',
-
-  'huselt': 'хүсэлт',
-  'apply': 'хүсэлт',
-  'application': 'хүсэлт',
-  'zeel avch bolohu': 'зээл авч болох уу',
-  'zeel avch bolohuu': 'зээл авч болох уу',
-  'avch bolokhuu': 'авч болох уу',
-  'avch bolohuu': 'авч болох уу',
-  'avch bolhu?': 'авч болохуу?',
-  'avch bolhu': 'авч болохуу',
-
-  'kholboo barikh': 'холбоо барих',
-  'holboo barih': 'холбоо барих',
-  'contact': 'холбоо барих',
-
-  'medeelel': 'мэдээлэл',
-  'info': 'мэдээлэл',
-
-  'nuigmiin daatgal': 'нийгмийн даатгал',
-  'nd tuldgg': 'нийгмийн даатгал төлдөггүй',
-  'social insurance': 'нийгмийн даатгал',
-
-  'huu': 'хүү',
-  'interest': 'хүү',
-  'rate': 'хүү',
-
-  'uldegdel': 'үлдэгдэл',
-  'balance': 'үлдэгдэл',
-
-  'huleeh': 'хүлээх',
-
-  'bayartai': 'баяртай',
-  'bayrtai': 'баяртай',
-  'bayarlalaa': 'баярлалаа',
-  'bayrlaa': 'баярлалаа',
-  'bayrla': 'баярлалаа'
-};
 
 function translateEnglish(text) {
   if (!text) return text;
@@ -260,6 +127,19 @@ const EXTENSION_RULES = {
   serviceFee: 5000
 };
 
+// Огноог Монгол хэлбэрээр форматлах
+function formatDate(dateValue) {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (isNaN(d.getTime())) return String(dateValue);
+  
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  
+  return `${year}-${month}-${day}`;
+}
+
 // ── Бэлэн хариултууд ────────────────────────────
 const RESPONSES = {
   greeting: `Сайн байна уу! 👋\nБи ${LOAN_KNOWLEDGE.orgName}-н туслах ажилтан байна.\n\nТа доорх сонголтуудаас сонгоно уу 👇`,
@@ -291,20 +171,42 @@ const RESPONSES = {
   },
 
   myLoan: {
-    start: '🔍 Зээлийн мэдээлэл харах\n\nУтасны дугаар эсвэл регистрийн дугаараа бичнэ үү:',
+  start: `🔍 Зээлийн мэдээлэл харахын тулд
 
-    notFound: '❌ Бүртгэгдсэн зээл олдсонгүй.\n\nДугаар буруу байж магадгүй. Дахин шалгана уу эсвэл 7711-1234 дугаарт холбогдоно уу.',
+📱 Утасны дугаар эсвэл регистрийн дугаараа бичнэ үү:`,
 
-    confirmIdentity: (customer) => `🔐 Аюулгүй байдлын баталгаажуулалт\n\nТа ${customer.name} мөн үү?\n\n"Тийм" эсвэл "Үгүй" гэж хариулна уу.`,
+  // 🆕 ШИНЭ: Регистр асуух
+  askRegister: (customerName) => 
+    `✅ Утсаар "${customerName}" гэдэг харилцагч олдлоо.
 
-    identityRejected: '❌ Хэрэв та энэ хүн биш бол мэдээлэл харуулах боломжгүй.\n\nӨөрийн утас эсвэл регистрийн дугаараа дахин шалгана уу.',
+🔐 Аюулгүй байдлын үүднээс **регистрийн дугаараа** кирилл үсгээр бичиж баталгаажуулна уу:
+
+📝 Жишээ: УБ95011234
+
+⚠️ Заавал кирилл үсгээр бичих хэрэгтэй (UB95011234 биш)`,
+
+  // 🆕 ШИНЭ: Регистр буруу
+  wrongRegister: `❌ Регистрийн дугаар таарахгүй байна.
+
+💡 Магадгүй дараах шалтгаантай байж болзошгүй:
+  • Утсаа шинээр сольсон
+  • Бичих үед алдаа гарсан
+  • Кирилл биш латинаар бичсэн
+
+🔄 Та утасны дугаар эсвэл регистрийн дугаараа бичиж зээлээ дахин шалгах боломжтой:`,
+
+  notFound: `❌ Уучлаарай, та манай харилцагч биш байна.
+
+💡 Бид зөвхөн бүртгэлтэй харилцагчдын мэдээллийг өгөх боломжтой.
+
+📝 Зээлийн хүсэлт өгөхийг хүсвэл "хүсэлт" гэж бичнэ үү.`,
 
     loanList: (loans, customer) => {
       const classIcons = { A: '🟢', B: '🟡', C: '🟠', D: '🔴', E: '⚫' };
       const list = loans.map((l, i) => {
         const statusIcon = l.overdue_days > 0 ? '⚠️' : '✅';
         const statusText = l.overdue_days > 0 ? `${l.overdue_days} хоног хэтэрсэн` : 'Хэвийн';
-        return `${i + 1}️⃣ ${l.loan_number}\n   💰 Үлдэгдэл: ${l.remaining_balance.toLocaleString()}₮\n   🏦 ${l.payment_bank}: ${l.payment_account}\n   📅 Дараагийн төлбөр: ${l.next_payment_date}\n   ${statusIcon} ${statusText}`;
+        return `${i + 1}️⃣ ${l.loan_number}\n   💰 Үлдэгдэл: ${l.remaining_balance.toLocaleString()}₮\n   🏦 ${l.payment_bank}: ${l.payment_account}\n   📅 Дараагийн төлбөр: ${formatDate(l.next_payment_date)}\n   ${statusIcon} ${statusText}`;
       }).join('\n\n');
 
       return `👤 ${customer.name}\n${classIcons[customer.classification] || '⚪'} Ангилал: ${customer.classification}\n\n📋 Танд ${loans.length} зээл байна:\n\n${list}\n\nАль зээлийн дэлгэрэнгүйг үзэх вэ? (1-${loans.length}):`;
@@ -356,7 +258,7 @@ ${alert}
 💵 Үлдэгдэл: ${loan.remaining_balance.toLocaleString()}₮
 📈 Энэ сарын хүү: ${loan.currentMonthInterest.toLocaleString()}₮
 💳 Сарын төлбөр: ${loan.monthly_payment.toLocaleString()}₮
-📅 Дараагийн төлбөр: ${loan.next_payment_date}
+📅 Дараагийн төлбөр: ${formatDate(loan.next_payment_date)}
 
 🏦 Төлөх данс:
    ${loan.payment_bank}: ${loan.payment_account}
@@ -427,7 +329,7 @@ const userStates = new Map();
 
 // ── Үндсэн боловсруулагч ────────────────────────
 async function processMessage(sessionId, userMessage, platform = 'web') {
-  db.saveMessage(sessionId, 'user', userMessage, platform);
+  await db.saveMessage(sessionId, 'user', userMessage, platform);
 
   const normalizedMessage = normalizeInput(userMessage);
   const text = normalizedMessage.toLowerCase().trim();
@@ -438,6 +340,46 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   let reply = '';
 
   const state = userStates.get(sessionId);
+
+  // ═══ ХҮСЭЛ ЗОРИЛГЫН ШИНЖИЛГЭЭ ════════════════
+  // Хэрэглэгч юу хүсч байгааг үгийн дагавраас ойлгох
+  const intentPatterns = {
+    wantToSee: /хармаар|үзмээр|үзье|харъя|шалгая|мэдмээр/,  // "Харах" хүсэл
+    wantToExtend: /сунгая|сунгамаар|сунгачих/,              // "Сунгах" хүсэл
+    wantToApply: /авмаар|хүсье|авъя/,                      // "Авах" хүсэл
+    wantToClose: /хаая|хаамаар|төгсгөя/,                    // "Хаах" хүсэл
+    question: /уу\?|вэ\?|вэ$|уу$|болох уу/                  // Асуулт
+  };
+
+  const intent = {
+    wantToSee: intentPatterns.wantToSee.test(text),
+    wantToExtend: intentPatterns.wantToExtend.test(text),
+    wantToApply: intentPatterns.wantToApply.test(text),
+    wantToClose: intentPatterns.wantToClose.test(text),
+    isQuestion: intentPatterns.question.test(text)
+  };
+
+  // Хэрэв "зээл" гэдэг үгтэй + хүсэл зорилго бол → шууд таних
+  if (text.includes('зээл')) {
+    if (intent.wantToSee && !state) {
+      userStates.set(sessionId, { flow: 'myLoan', step: 'identify' });
+      reply = RESPONSES.myLoan.start;
+      await db.saveMessage(sessionId, 'assistant', reply, platform);
+      return reply;
+    }
+    if (intent.wantToExtend && !state) {
+      userStates.set(sessionId, { flow: 'myLoan', step: 'identify' });
+      reply = '🔄 Зээл сунгах\n\nЭхлээд танай мэдээллийг шалгая.\nУтасны дугаар эсвэл регистрийн дугаараа бичнэ үү:';
+      await db.saveMessage(sessionId, 'assistant', reply, platform);
+      return reply;
+    }
+    if (intent.wantToApply && !state) {
+      userStates.set(sessionId, { flow: 'application', step: 'name', data: {} });
+      reply = RESPONSES.application.start;
+      await db.saveMessage(sessionId, 'assistant', reply, platform);
+      return reply;
+    }
+  }
 
   // ═══ ХҮСЭЛТ АВАХ ПРОЦЕСС ═══════════════════════
   if (state?.flow === 'application') {
@@ -475,7 +417,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
       }
     } else if (state.step === 'purpose') {
       state.data.purpose = userMessage;
-      db.saveLoanApplication({ sessionId, ...state.data });
+      await db.saveLoanApplication({ sessionId, ...state.data });
       reply = RESPONSES.application.done(state.data);
       userStates.delete(sessionId);
       console.log('✅ Шинэ хүсэлт:', state.data);
@@ -488,15 +430,13 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
       let loans;
       let customer;
       try {
-        if (process.env.USE_REAL_API === 'true') {
-          loans = await db.findLoansByCustomerViaAPI(normalizedMessage.trim());
-          console.log('🌐 LoanCorp API-аас өгөгдөл татав');
-        } else {
-          loans = db.findLoansByCustomer(normalizedMessage.trim());
-        }
+        // Зээлийн мэдээллийг ЗӨВХӨН loanCorpAPI-аас авна
+        // (Single Source of Truth — давхардал устгасан)
+        loans = await db.findLoansByCustomerViaAPI(normalizedMessage.trim());
+        console.log('🌐 LoanCorp API-аас өгөгдөл татав');
       } catch (err) {
         console.error('❌ API алдаа:', err.message);
-        loans = db.findLoansByCustomer(normalizedMessage.trim());
+        loans = [];
       }
       
       if (!loans || loans.length === 0) {
@@ -608,7 +548,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
           total_interest: totalInterest,
           service_fee: EXTENSION_RULES.serviceFee,
           upfront_payment: upfrontPayment,
-          original_due_date: state.loan.due_date,
+          original_due_date: state.formatDate(loan.due_date),
           fee: upfrontPayment
         };
         state.step = 'confirm';
@@ -622,7 +562,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
           was_overdue: state.loan.overdue_days > 0,
           overdue_days_at_extension: state.loan.overdue_days
         };
-        db.saveExtensionRequest({ sessionId, ...extensionData });
+        await db.saveExtensionRequest({ sessionId, ...extensionData });
         reply = RESPONSES.extension.done(state.data);
         console.log('✅ Шинэ сунгалтын хүсэлт:', extensionData);
         userStates.delete(sessionId);
@@ -639,11 +579,11 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   else if (text.match(/сайн байна|hi|hello|сайн уу|менд/)) {
     reply = RESPONSES.greeting;
   }
-  else if (text.match(/миний зээл|зээлээ харах|зээлийн мэдээлэл харах|үлдэгдэл|хэдэн төгрөг үлдсэн|зээлээ шалгах/)) {
+  else if (text.match(/миний зээл|өөрийн.*зээл|зээл.*харах|зээл.*үз|зээлээ.*хар|зээл.*хармаар|зээл.*үзмээр|үлдэгдэл|үлдэгдл|хэдэн төгрөг үлд|зээл.*шалга|зээлийн мэдээлэл харах/)) {
     userStates.set(sessionId, { flow: 'myLoan', step: 'identify' });
     reply = RESPONSES.myLoan.start;
   }
-  else if (text.match(/зээл сунгах|хугацаа сунгах|extension/)) {
+  else if (text.match(/зээл.*сунга|сунга.*зээл|сунгамаар|сунгая|сунгачих|сунгалт|хугацаа.*сунга|extension/)) {
     userStates.set(sessionId, { flow: 'myLoan', step: 'identify' });
     reply = '🔄 Зээл сунгах\n\nЭхлээд танай мэдээллийг шалгая.\nУтасны дугаар эсвэл регистрийн дугаараа бичнэ үү:';
   }
@@ -659,11 +599,11 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   else if (text.match(/цалин/) && !text.match(/хэдэн төгрөгөөс|хамгийн бага|хамгийн их|орлого/)) {
     reply = RESPONSES.loanDetail('цалин');
   }
-  else if (text.match(/хүсэлт|зээл авах|application/)) {
+  else if (text.match(/хүсэлт|зээл.*авах|зээл.*авмаар|шинэ зээл|зээл хүсэх|зээл авч.*бол|application|apply/)) {
     userStates.set(sessionId, { flow: 'application', step: 'name', data: {} });
     reply = RESPONSES.application.start;
   }
-  else if (text.match(/холбоо|утас|хаяг|хаана/)) {
+  else if (text.match(/холбоо|утасны.*дугаар|таны.*утас|хаяг|хаана.*бай|байршил|location|contact/)) {
     reply = RESPONSES.contact();
   }
 
@@ -695,6 +635,42 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   else if (text.match(/кредит түүх|зээлийн түүх|муу түүх|хар жагсаалт|зээл авч чадахгүй/)) {
     reply = `📊 Кредит түүхийн талаар:\n\n✅ Цэвэр кредиттэй бол:\n  • Бүх төрлийн зээл боломжтой\n  • Илүү таатай нөхцөл\n\n⚠️ Муу түүхтэй бол:\n  • Жижиг дүнтэй зээл боломжтой\n  • Барьцаа эсвэл хамтран зээлдэгч хэрэгтэй\n  • Хүү өндөр байж магадгүй`;
   }
+  // ═══ ХҮҮГИЙН АСУУЛТУУД ═════════════════════════
+else if (text.match(/хүү.*хэд|хэдэн.*хүү|сарын хүү|жилийн хүү|хүү яаж|хүүгээ.*мэд|хүү тооцох|сардаа хүү/)) {
+  reply = `💯 Хүүгийн талаар:
+
+📊 Сарын хүү: 2.5%
+📊 Жилийн хүү: 30%
+
+💡 Тооцоо хэрхэн хийгддэг вэ?
+   Сарын хүү = Үлдэгдэл × 2.5%
+
+📌 Жишээ:
+   Үлдэгдэл: 1,500,000₮
+   Сарын хүү: 1,500,000 × 2.5% = 37,500₮
+
+⚠️ Хүү бууруулах боломж:
+   • 2 удаа цаг тухайд нь төлсөн → 0.3% хямдрал
+   • 5+ зээл амжилттай хаасан → 0.5% хямдрал
+
+📞 Дэлгэрэнгүй: ${LOAN_KNOWLEDGE.phone}`;
+}
+
+// ═══ ЗЭЭЛИЙН ДУУСАХ ХУГАЦАА ════════════════════
+else if (text.match(/зээл.*хэзээ.*дуус|хэзээ.*зээл.*дуус|зээл.*дуус.*хэзээ|хэзээ.*төгс|тухайн зээл хэдийг тулсан/)) {
+  reply = `📅 Зээл дуусах хугацааг мэдэхийн тулд:
+
+1️⃣ "Миний зээл" цэс рүү орно уу
+2️⃣ Утасны эсвэл регистрийн дугаараа оруулна
+3️⃣ Танай зээлийн бүх мэдээлэл харагдана:
+   • Үндсэн дүн
+   • Үлдэгдэл
+   • Сарын төлбөр
+   • Дуусах огноо
+   • Үлдсэн төлбөрийн тоо
+
+💡 Эсвэл хүсэлт өгөхөд "миний зээл" гэж бичнэ үү.`;
+}
   else if (text.match(/орлого|хэдэн төгрөгөөс|хамгийн бага.*цалин|цалин.*хамгийн бага/)) {
     reply = `💰 Цалин болон орлогын шаардлага:\n\n📌 Хамгийн бага цалин:\n  • Хэрэглээний зээлд: 500,000₮\n  • Бизнесийн зээлд: данс/орлогоор тооцно\n  • Цалингийн зээлд: 800,000₮\n\n💡 Зээлийн дүн = Сарын цалингийн ~50%-иас хэтрэхгүй`;
   }
@@ -720,7 +696,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
     reply = RESPONSES.unknown;
   }
 
-  db.saveMessage(sessionId, 'assistant', reply, platform);
+  await db.saveMessage(sessionId, 'assistant', reply, platform);
   return reply;
 }
 

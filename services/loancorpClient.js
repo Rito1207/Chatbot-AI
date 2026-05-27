@@ -12,9 +12,14 @@ const client = axios.create({
   timeout: 10000
 });
 
+// ═══════════════════════════════════════════════
+// ХАРИЛЦАГЧ ХАЙХ
+// ═══════════════════════════════════════════════
 async function searchCustomer(query) {
   try {
-    const response = await client.get(`/api/customers/search?q=${encodeURIComponent(query)}`);
+    const response = await client.get(
+      `/api/customers/search?q=${encodeURIComponent(query)}`
+    );
     return response.data.customer;
   } catch (err) {
     if (err.response?.status === 404) return null;
@@ -23,6 +28,9 @@ async function searchCustomer(query) {
   }
 }
 
+// ═══════════════════════════════════════════════
+// ЗЭЭЛИЙН МЭДЭЭЛЭЛ
+// ═══════════════════════════════════════════════
 async function getCustomerLoans(customerId) {
   try {
     const response = await client.get(`/api/loans/customer/${customerId}`);
@@ -44,6 +52,9 @@ async function getLoanDetails(loanNumber) {
   }
 }
 
+// ═══════════════════════════════════════════════
+// ХҮСЭЛТ ИЛГЭЭХ
+// ═══════════════════════════════════════════════
 async function submitExtension(data) {
   try {
     const response = await client.post('/api/transactions/extension', {
@@ -83,6 +94,38 @@ async function submitApplication(data) {
   }
 }
 
+// ═══════════════════════════════════════════════
+// СТАТИСТИК
+// ═══════════════════════════════════════════════
+async function getApiStats() {
+  try {
+    const response = await client.get('/api/stats');
+    return response.data.stats;
+  } catch (err) {
+    console.error('LoanCorp API алдаа:', err.message);
+    return null;
+  }
+}
+
+// ═══════════════════════════════════════════════
+// ИДЭВХТЭЙ ЗЭЭЛҮҮД (Excel экспортод)
+// ═══════════════════════════════════════════════
+// ⚠️ Тэмдэглэл: loanCorpAPI-д "бүх зээл харах" endpoint
+// одоогоор байхгүй. Цаашид хийе.
+// Одоохондоо хоосон жагсаалт буцаана.
+async function getAllActiveLoans() {
+  console.warn('⚠️  getAllActiveLoans: loanCorpAPI-д endpoint хараахан байхгүй');
+  return [];
+}
+
+async function getAllOverdueLoans() {
+  console.warn('⚠️  getAllOverdueLoans: loanCorpAPI-д endpoint хараахан байхгүй');
+  return [];
+}
+
+// ═══════════════════════════════════════════════
+// HEALTH CHECK
+// ═══════════════════════════════════════════════
 async function healthCheck() {
   try {
     const response = await client.get('/');
@@ -99,5 +142,8 @@ module.exports = {
   submitExtension,
   submitClosure,
   submitApplication,
+  getApiStats,
+  getAllActiveLoans,
+  getAllOverdueLoans,
   healthCheck
 };
