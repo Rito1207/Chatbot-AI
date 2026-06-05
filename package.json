@@ -1,12 +1,18 @@
 {
   "name": "chatbotai",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Зээлийн газарт зориулсан AI chatbot (Web + Facebook Messenger)",
+  "main": "server.js",
   "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "setup-fb": "node -e \"require('dotenv').config(); require('./handlers/facebook').setupMessengerProfile()\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "keywords": [],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": ["chatbot", "loan", "facebook-messenger", "mongolian"],
   "author": "",
   "license": "ISC",
   "type": "commonjs",

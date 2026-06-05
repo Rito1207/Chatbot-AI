@@ -94,6 +94,9 @@ const ENGLISH_TO_MONGOLIAN = {
   // ═══════════════════════════════════════════
   'gj': 'гэж',
   'gsen': 'гэсэн',
+  'gesin' : 'гэсэн юм',
+  'gesiin' : 'гэсэн юм',
+  'gsin' : 'гэсэн юм',
   'gdg': 'гэдэг',
   'gd': 'гэд',
   'shdee': 'шдээ',
@@ -175,6 +178,7 @@ const ENGLISH_TO_MONGOLIAN = {
   'zeeliin medeelel': 'зээлийн мэдээлэл',
   'zeeliin info': 'зээлийн мэдээлэл',
   'loan info': 'зээлийн мэдээлэл',
+  'zeeluud' : 'зээлүүд',
 
   // Бодит хэрэглэгчийн "харах" хүсэл
   'uuriinhuu zeelig harmar bn': 'миний зээлийг хармаар байна',
@@ -197,6 +201,11 @@ const ENGLISH_TO_MONGOLIAN = {
   'bi odoo hediig tulj baij minii zeel duusah be?' : 'би одоо хэдийг төлж байж миний зээл дуусах вэ?',
   'sariin huu hed be?' : 'сарын хүү хэд вэ?',
   'sariin huu n hed be?' : 'сарын хүү нь хэд вэ?',
+  'malchnii zeel garhu?' : 'малчны зээл гарахуу?',
+  'baraa buteegdhunii zeel avay?' : 'бараа бүтээгдэхүүний зээлийн мэдээлэл',
+  'baraa buteegdhuni zeel avhin tuld yah be?' : 'бараа бүтээгдэхүүний зээлийн мэдээлэл',
+  'baraanii zeel avch bolhu?' : 'бараа бүтээгдэхүүний зээлийн мэдээлэл',
+  'baraa buteegdhuni zeel avch bolhu?' : 'бараа бүтээгдэхүүний зээлийн мэдээлэл',
 
   // ═══════════════════════════════════════════
   // 💵 ҮЛДЭГДЭЛ, ТӨЛБӨР
@@ -275,6 +284,10 @@ const ENGLISH_TO_MONGOLIAN = {
   'uuriin zeeliig harj bolhu': 'өөрийн зээлийг харж болохуу',
   'uuriinhuu zeelig harah gesen ym': 'өөрийнхөө зээлийг харах гэсэн юм',
   'uurinhu zeele haray' : 'өөрийнхөө зээлийг харах',
+  'zeelee haray' : 'зээлээ харах',
+  'zeele harya' : 'зээлээ харах',
+  'zeele hary' : 'зээлээ харах',
+  'zeel avay' : 'зээл авах',
 
   // ═══════════════════════════════════════════
   // 📞 ХОЛБОО БАРИХ

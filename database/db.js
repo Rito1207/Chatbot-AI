@@ -4,11 +4,10 @@
 const { Pool } = require('pg');
 const loancorp = require('../services/loancorpClient');
 
-// PostgreSQL connection pool
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' 
-    ? { rejectUnauthorized: false } 
+  ssl: process.env.NODE_ENV === 'production'
+    ? { rejectUnauthorized: false }
     : false
 });
 
@@ -49,19 +48,19 @@ module.exports = {
   // Мессеж хадгалах
   async saveMessage(sessionId, role, content, platform = 'web') {
     const existing = await dbGet(
-      'SELECT id FROM conversations WHERE session_id = $1', 
+      'SELECT id FROM conversations WHERE session_id = $1',
       [sessionId]
     );
-    
+
     if (!existing) {
       await dbRun(
-        'INSERT INTO conversations (session_id, platform) VALUES ($1, $2)', 
+        'INSERT INTO conversations (session_id, platform) VALUES ($1, $2)',
         [sessionId, platform]
       );
     }
-    
+
     await dbRun(
-      'INSERT INTO messages (session_id, role, content) VALUES ($1, $2, $3)', 
+      'INSERT INTO messages (session_id, role, content) VALUES ($1, $2, $3)',
       [sessionId, role, content]
     );
   },
@@ -69,9 +68,9 @@ module.exports = {
   // Чатын түүх авах
   async getHistory(sessionId, limit = 12) {
     const rows = await dbAll(
-      `SELECT role, content FROM messages 
-       WHERE session_id = $1 
-       ORDER BY created_at DESC 
+      `SELECT role, content FROM messages
+       WHERE session_id = $1
+       ORDER BY created_at DESC
        LIMIT $2`,
       [sessionId, limit]
     );
@@ -81,8 +80,8 @@ module.exports = {
   // Зээлийн хүсэлт хадгалах
   async saveLoanApplication(data) {
     return await dbRun(
-      `INSERT INTO loan_applications 
-       (session_id, name, register_number, phone, amount, purpose) 
+      `INSERT INTO loan_applications
+       (session_id, name, register_number, phone, amount, purpose)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
       [data.sessionId, data.name, data.register_number, data.phone, data.amount, data.purpose]
@@ -92,8 +91,8 @@ module.exports = {
   // Сунгалтын хүсэлт хадгалах
   async saveExtensionRequest(data) {
     return await dbRun(
-      `INSERT INTO extension_requests 
-       (session_id, loan_number, customer_name, register_number, 
+      `INSERT INTO extension_requests
+       (session_id, loan_number, customer_name, register_number,
         was_overdue, overdue_days_at_extension, extension_months, fee)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id`,
@@ -108,8 +107,8 @@ module.exports = {
   // Хаах хүсэлт хадгалах
   async saveClosedLoan(data) {
     return await dbRun(
-      `INSERT INTO closed_loans 
-       (loan_number, customer_name, register_number, phone, 
+      `INSERT INTO closed_loans
+       (loan_number, customer_name, register_number, phone,
         original_amount, total_paid, was_overdue, overdue_days_at_close)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id`,
@@ -125,7 +124,6 @@ module.exports = {
   // СТАТИСТИК
   // ═══════════════════════════════════════════════════
   async getStats() {
-    // Зэрэг олон query ажиллуулах
     const [
       conversations, messages, applications,
       extensions, overdueExt, normalExt,
@@ -142,7 +140,6 @@ module.exports = {
       dbGet('SELECT COUNT(*)::int as count FROM closed_loans WHERE was_overdue = FALSE')
     ]);
 
-    // Active loans тоог API-аас авах
     let activeLoans = 0;
     let overdueLoans = 0;
     try {
@@ -174,32 +171,32 @@ module.exports = {
   async getAllApplications() {
     return await dbAll('SELECT * FROM loan_applications ORDER BY created_at DESC');
   },
-  
+
   async getAllExtensions() {
     return await dbAll('SELECT * FROM extension_requests ORDER BY created_at DESC');
   },
-  
+
   async getOverdueExtensions() {
     return await dbAll('SELECT * FROM extension_requests WHERE was_overdue = TRUE ORDER BY created_at DESC');
   },
-  
+
   async getNormalExtensions() {
     return await dbAll('SELECT * FROM extension_requests WHERE was_overdue = FALSE ORDER BY created_at DESC');
   },
-  
+
   async getAllClosed() {
     return await dbAll('SELECT * FROM closed_loans ORDER BY close_request_date DESC');
   },
-  
+
   async getOverdueClosed() {
     return await dbAll('SELECT * FROM closed_loans WHERE was_overdue = TRUE ORDER BY close_request_date DESC');
   },
-  
+
   async getNormalClosed() {
     return await dbAll('SELECT * FROM closed_loans WHERE was_overdue = FALSE ORDER BY close_request_date DESC');
   },
 
-  // Active loans — API-аас уншина (database-д байхгүй болсон)
+  // Active loans — API-аас уншина
   async getActiveLoans() {
     try {
       return await loancorp.getAllActiveLoans();
@@ -229,16 +226,92 @@ module.exports = {
   },
 
   // ═══════════════════════════════════════════════════
+  // 🆕 DASHBOARD-Д ЗОРИУЛСАН ШИНЭ ФУНКЦУУД
+  // ═══════════════════════════════════════════════════
+
+  // Сүүлийн N шинэ хүсэлт (dashboard жагсаалтад)
+  async getRecentApplications(limit = 8) {
+    return await dbAll(
+      `SELECT name, register_number, phone, amount, purpose, status, created_at
+       FROM loan_applications
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+  },
+
+  // Сүүлийн N сунгалт
+  async getRecentExtensions(limit = 8) {
+    return await dbAll(
+      `SELECT loan_number, customer_name, extension_months, fee,
+              was_overdue, created_at
+       FROM extension_requests
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+  },
+
+  // Сүүлийн N хаалт
+  async getRecentClosures(limit = 8) {
+    return await dbAll(
+      `SELECT loan_number, customer_name, original_amount, total_paid,
+              was_overdue, close_request_date
+       FROM closed_loans
+       ORDER BY close_request_date DESC
+       LIMIT $1`,
+      [limit]
+    );
+  },
+
+  // Сүүлийн 7 хоногийн өдөр тутмын идэвх (график)
+  async getDailyActivity(days = 7) {
+    return await dbAll(
+      `SELECT
+         d.day::date AS date,
+         COALESCE(a.cnt, 0)::int AS applications,
+         COALESCE(e.cnt, 0)::int AS extensions,
+         COALESCE(c.cnt, 0)::int AS closures
+       FROM generate_series(
+              CURRENT_DATE - ($1::int - 1), CURRENT_DATE, '1 day'
+            ) AS d(day)
+       LEFT JOIN (
+         SELECT created_at::date AS day, COUNT(*) AS cnt
+         FROM loan_applications GROUP BY created_at::date
+       ) a ON a.day = d.day
+       LEFT JOIN (
+         SELECT created_at::date AS day, COUNT(*) AS cnt
+         FROM extension_requests GROUP BY created_at::date
+       ) e ON e.day = d.day
+       LEFT JOIN (
+         SELECT close_request_date::date AS day, COUNT(*) AS cnt
+         FROM closed_loans GROUP BY close_request_date::date
+       ) c ON c.day = d.day
+       ORDER BY d.day ASC`,
+      [days]
+    );
+  },
+
+  // Платформын задаргаа (Web vs Facebook)
+  async getPlatformBreakdown() {
+    return await dbAll(
+      `SELECT platform, COUNT(*)::int AS count
+       FROM conversations
+       GROUP BY platform
+       ORDER BY count DESC`
+    );
+  },
+
+  // ═══════════════════════════════════════════════════
   // LOANCORP API-аас өгөгдөл авах wrapper функцууд
-  // (Энэ функцуудыг handlers/chat.js ашиглана)
   // ═══════════════════════════════════════════════════
   async findLoansByCustomerViaAPI(searchTerm) {
     const customer = await loancorp.searchCustomer(searchTerm.trim());
     if (!customer) return [];
-    
+
     const loans = await loancorp.getCustomerLoans(customer.customer_id);
     if (!loans || loans.length === 0) return [];
-    
+
     return loans.map(l => ({
       loan_number: l.loan_number,
       customer_name: customer.name,
@@ -269,5 +342,37 @@ module.exports = {
   async getLoanDetailsByNumberViaAPI(loanNumber) {
     const loan = await loancorp.getLoanDetails(loanNumber);
     return loan || null;
+  },
+
+  // ═══════════════════════════════════════════════════
+  // 🔄 SYNC: Локал транзакцийн статус шинэчлэх
+  // (LoanCorp-аас баталгаажсан гэж ирэхэд дуудна)
+  // ═══════════════════════════════════════════════════
+
+  // Сунгалтын статусыг loan_number-ээр шинэчлэх
+  async markExtensionApproved(loanNumber) {
+    return await dbRun(
+      `UPDATE extension_requests SET status = 'approved'
+       WHERE loan_number = $1 AND status = 'pending'`,
+      [loanNumber]
+    );
+  },
+
+  // Хаалтын статусыг loan_number-ээр шинэчлэх
+  async markClosureApproved(loanNumber) {
+    return await dbRun(
+      `UPDATE closed_loans SET status = 'approved'
+       WHERE loan_number = $1 AND status = 'pending'`,
+      [loanNumber]
+    );
+  },
+
+  // Хүсэлтийн статусыг утас/нэрээр шинэчлэх
+  async markApplicationApproved(phone, name) {
+    return await dbRun(
+      `UPDATE loan_applications SET status = 'approved'
+       WHERE phone = $1 AND name = $2 AND status = 'pending'`,
+      [phone, name]
+    );
   }
 };

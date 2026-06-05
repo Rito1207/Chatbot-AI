@@ -107,12 +107,20 @@ async function getApiStats() {
   }
 }
 
+// 🆕 Харилцагчдын статистик (ангиллын задаргаатай) — admin dashboard-д
+async function getCustomerStats() {
+  try {
+    const response = await client.get('/api/customers/stats');
+    return response.data.stats;
+  } catch (err) {
+    console.error('LoanCorp API алдаа (customer stats):', err.message);
+    return null;
+  }
+}
+
 // ═══════════════════════════════════════════════
 // ИДЭВХТЭЙ ЗЭЭЛҮҮД (Excel экспортод)
 // ═══════════════════════════════════════════════
-// ⚠️ Тэмдэглэл: loanCorpAPI-д "бүх зээл харах" endpoint
-// одоогоор байхгүй. Цаашид хийе.
-// Одоохондоо хоосон жагсаалт буцаана.
 async function getAllActiveLoans() {
   console.warn('⚠️  getAllActiveLoans: loanCorpAPI-д endpoint хараахан байхгүй');
   return [];
@@ -121,6 +129,22 @@ async function getAllActiveLoans() {
 async function getAllOverdueLoans() {
   console.warn('⚠️  getAllOverdueLoans: loanCorpAPI-д endpoint хараахан байхгүй');
   return [];
+}
+
+// ═══════════════════════════════════════════════
+// 🔄 SYNC — Баталгаажсан транзакцуудыг татах
+// ═══════════════════════════════════════════════
+// type: 'extension' | 'closure' | 'application'
+async function getApprovedTransactions(type, since = null) {
+  try {
+    let url = `/api/transactions/${type}?status=approved`;
+    if (since) url += `&since=${encodeURIComponent(since)}`;
+    const response = await client.get(url);
+    return response.data.transactions || [];
+  } catch (err) {
+    console.error(`LoanCorp sync алдаа (${type}):`, err.message);
+    return [];
+  }
 }
 
 // ═══════════════════════════════════════════════
@@ -143,6 +167,8 @@ module.exports = {
   submitClosure,
   submitApplication,
   getApiStats,
+  getCustomerStats,
+  getApprovedTransactions,
   getAllActiveLoans,
   getAllOverdueLoans,
   healthCheck

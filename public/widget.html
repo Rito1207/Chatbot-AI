@@ -331,13 +331,57 @@ function addTyping() {
   return d;
 }
 
-function addQuick() {
-  // Хуучин товчнуудыг устгаж шинэ нэмнэ
+// ── Үндсэн цэс ──
+const MAIN_MENU = ['Зээлийн мэдээлэл', 'Миний зээл', 'Хүсэлт өгөх', 'Холбоо барих'];
+
+// ── Хариултын төрлийг таних туслахууд ──
+function isMenuReply(reply) {
+  return /Сайн байна уу[\s\S]*зээлийн/i.test(reply) ||
+    /сонголтуудаас сонгоно/i.test(reply) ||
+    /асуултыг ойлгож чадсангүй/i.test(reply) ||
+    /Танд баярлалаа/i.test(reply) ||
+    /Сайхан өдөр/i.test(reply);
+}
+
+function isInputExpected(reply) {
+  return /Нэрээ бичнэ үү/i.test(reply) ||
+    /Регистрийн дугаараа/i.test(reply) ||
+    /Утасны дугаараа бичнэ үү/i.test(reply) ||
+    /Хэдэн төгрөгийн/i.test(reply) ||
+    /зориулалтаа товч бичнэ үү/i.test(reply) ||
+    /Утасны дугаар эсвэл регистрийн дугаараа/i.test(reply) ||
+    /Хэдэн сар сунгах/i.test(reply) ||
+    /регистрээ дахин/i.test(reply) ||
+    /бичнэ үү/i.test(reply);
+}
+
+function isYesNoQuestion(reply) {
+  return /Тийм[\s\S]*Үгүй|\(Тийм \/ Үгүй\)|баталгаажуулах уу/i.test(reply);
+}
+
+function isLoanActionPrompt(reply) {
+  return /"Хаах"[\s\S]*"Сунгах"[\s\S]*"Буцах"|🤔 Сонголтуудаас сонгоно уу:/i.test(reply);
+}
+
+// Хариултад тохирох товчнуудыг сонгох (null = товч байхгүй)
+function pickButtons(reply) {
+  if (isInputExpected(reply)) return null;
+  if (isYesNoQuestion(reply)) return ['Тийм', 'Үгүй'];
+  if (isLoanActionPrompt(reply)) return ['Хаах', 'Сунгах', 'Буцах'];
+  if (isMenuReply(reply)) return MAIN_MENU;
+  return null;
+}
+
+function addQuick(buttons) {
+  // Хуучин товчнуудыг устгана
   document.querySelectorAll('.qbtns').forEach(el => el.remove());
-  
+
+  // Товч байхгүй бол юу ч нэмэхгүй (хэрэглэгч бичих ёстой үед)
+  if (!buttons || buttons.length === 0) return;
+
   const wrap = document.createElement('div');
   wrap.className = 'qbtns';
-  ['Зээлийн мэдээлэл', 'Миний зээл', 'Хүсэлт өгөх', 'Холбоо барих'].forEach(t => {
+  buttons.forEach(t => {
     const b = document.createElement('button');
     b.className = 'qbtn';
     b.textContent = t;
@@ -363,20 +407,21 @@ async function send() {
     });
     const data = await r.json();
     typing.remove();
-    addMsg(data.reply || data.error || 'Алдаа гарлаа', 'bot');
-    
-    // Хариу ирэх бүрд товчнуудыг доор нь нэмнэ
-    addQuick();
+    const reply = data.reply || data.error || 'Алдаа гарлаа';
+    addMsg(reply, 'bot');
+
+    // Хариултын төрөлд тохирсон товчнуудыг харуулна (эсвэл огт харуулахгүй)
+    addQuick(pickButtons(reply));
   } catch (err) {
     typing.remove();
     addMsg('Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.', 'bot');
-    addQuick();
+    addQuick(MAIN_MENU);
   }
 }
 
 setTimeout(() => {
   addMsg('Сайн байна уу! 👋\n\nБи зээлийн туслах ажилтан байна.\nТа юу мэдэхийг хүсэж байна вэ?', 'bot');
-  addQuick();
+  addQuick(MAIN_MENU);
 }, 600);
 </script>
 
