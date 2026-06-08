@@ -128,6 +128,9 @@ npm start
 
 ** Алтангэрэл **
 
+** Холбогдох дугаар : 88045712 **
+
+
 📧 giko.rito88@gmail.com  
 🐙 [GitHub: Rito1207](https://github.com/Rito1207)
 
