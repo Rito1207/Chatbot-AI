@@ -50,6 +50,16 @@ function fmtNum(n) {
   return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+// Хүсэлтийн төлөвийг нягтланд ойлгомжтой монголоор
+function statusLabel(status) {
+  const map = {
+    pending: 'Хүлээгдэж буй',
+    approved: '✅ Баталгаажсан',
+    rejected: 'Татгалзсан'
+  };
+  return map[status] || status || '';
+}
+
 // ═══════════════════════════════════════════════════
 // 🌊 Streaming workbook — санах ойд бүх мөрийг зэрэг ачаалахгүй,
 // HTTP хариу руу шууд урсгана. 2 сая гаруй мөртэй экспорт ч
@@ -353,7 +363,7 @@ async function exportApplications(res) {
       phone: app.phone,
       amount: Number(app.amount) || 0,
       purpose: app.purpose,
-      status: app.status === 'pending' ? 'Хүлээгдэж буй' : (app.status || ''),
+      status: statusLabel(app.status),
       date: toDate(app.created_at)
     })
   });
@@ -417,7 +427,7 @@ async function exportExtensions(res, type = 'all') {
       fee: Number(ext.fee) || 0,
       overdue: ext.was_overdue ? '⚠️ Тийм' : '✅ Үгүй',
       days: ext.was_overdue ? (Number(ext.overdue_days_at_extension) || 0) : 0,
-      status: ext.status === 'pending' ? 'Хүлээгдэж буй' : (ext.status || ''),
+      status: statusLabel(ext.status),
       date: toDate(ext.created_at)
     })
   });
@@ -483,7 +493,7 @@ async function exportClosed(res, type = 'all') {
       paid: Number(loan.total_paid) || 0,
       overdue: loan.was_overdue ? '⚠️ Тийм' : '✅ Үгүй',
       days: loan.was_overdue ? (Number(loan.overdue_days_at_close) || 0) : 0,
-      status: loan.status === 'pending' ? 'Хүлээгдэж буй' : (loan.status || ''),
+      status: statusLabel(loan.status),
       date: toDate(loan.close_request_date)
     })
   });
