@@ -119,16 +119,60 @@ async function getCustomerStats() {
 }
 
 // ═══════════════════════════════════════════════
-// ИДЭВХТЭЙ ЗЭЭЛҮҮД (Excel экспортод)
+// ИДЭВХТЭЙ/ХЭТЭРСЭН ЗЭЭЛҮҮД (Excel экспортод)
 // ═══════════════════════════════════════════════
-async function getAllActiveLoans() {
-  console.warn('⚠️  getAllActiveLoans: loanCorpAPI-д endpoint хараахан байхгүй');
-  return [];
+// Сая гаруй хэрэглэгчийн хэмжээнд ч санах ойд бүгдийг зэрэг ачаалахгүйн
+// тулд async generator-аар хуудаслаж (page/limit) урсгана — excel.js
+// хуудас бүрийг ирэх үед нь шууд Excel рүү бичээд санах ойгоос гаргана.
+//
+// Хариултын бүтцийг уян хатан уншина ({loans:[]} эсвэл {data:[]} эсвэл
+// шууд массив), учир нь LoanCorp-ийн жинхэнэ API-ийн яг тодорхойлолт
+// цаашид өөрчлөгдөж болзошгүй.
+const LOAN_PAGE_SIZE = 500;
+const LOAN_MAX_PAGES = 20000; // аюулгүйн хязгаар: 20,000 × 500 = 10 сая мөр
+
+async function* iterateLoanPages(endpoint) {
+  let page = 1;
+  let pagesFetched = 0;
+
+  while (true) {
+    let response;
+    try {
+      response = await client.get(endpoint, { params: { page, limit: LOAN_PAGE_SIZE } });
+    } catch (err) {
+      if (pagesFetched === 0) {
+        console.error(`LoanCorp API алдаа (${endpoint}):`, err.message);
+        throw new Error('LoanCorp-оос зээлийн жагсаалт татаж чадсангүй');
+      }
+      // Хэдэн хуудас амжилттай ирсний дараа алдаа гарвал дутуу ч гэсэн
+      // татсан хэсгээ хэрэглэгчид өгье — бүрэн report биш ч хоосон
+      // report-оос дээр
+      console.error(`LoanCorp API алдаа (${endpoint}), ${page}-р хуудаснаас цааш зогслоо:`, err.message);
+      return;
+    }
+
+    const body = response.data || {};
+    const batch = Array.isArray(body.loans) ? body.loans
+      : Array.isArray(body.data) ? body.data
+      : Array.isArray(body) ? body
+      : [];
+
+    if (batch.length === 0) return;
+    yield batch;
+    pagesFetched++;
+
+    const hasMore = typeof body.hasMore === 'boolean' ? body.hasMore : batch.length === LOAN_PAGE_SIZE;
+    if (!hasMore || pagesFetched >= LOAN_MAX_PAGES) return;
+    page++;
+  }
 }
 
-async function getAllOverdueLoans() {
-  console.warn('⚠️  getAllOverdueLoans: loanCorpAPI-д endpoint хараахан байхгүй');
-  return [];
+function iterateAllActiveLoans() {
+  return iterateLoanPages('/api/loans/active');
+}
+
+function iterateAllOverdueLoans() {
+  return iterateLoanPages('/api/loans/overdue');
 }
 
 // ═══════════════════════════════════════════════
@@ -169,7 +213,7 @@ module.exports = {
   getApiStats,
   getCustomerStats,
   getApprovedTransactions,
-  getAllActiveLoans,
-  getAllOverdueLoans,
+  iterateAllActiveLoans,
+  iterateAllOverdueLoans,
   healthCheck
 };

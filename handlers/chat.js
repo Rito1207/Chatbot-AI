@@ -962,7 +962,25 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
     }
     else {
       reply = RESPONSES.unknown;
+
+      // ═══ ОЙЛГОГДООГҮЙ МЕССЕЖ БҮРТГЭХ ═══
+      // Операторгүй системийн "чих": unknown-д унасан мессеж бүрийг
+      // хадгалж, admin dashboard-аас давтамжаар нь харна.
+      // Fire-and-forget: бүртгэл амжилтгүй болсон ч хэрэглэгчийн
+      // хариултыг саатуулахгүй (await хийхгүй, алдааг зөвхөн log-лоно).
+      db.saveUnhandled(sessionId, userMessage, text, platform)
+        .catch(err => console.error('⚠️ Unhandled бүртгэл алдаа:', err.message));
     }
+  }
+
+  // ═══ SESSION ИДЭВХ ШИНЭЧЛЭХ (timeout bug засвар) ═══
+  // Урсгалын алхмууд state объектыг шууд мутаци хийдэг тул saveState
+  // дуудагддаггүй байсан → lastActivity шинэчлэгдэхгүй → хэрэглэгч
+  // идэвхтэй бичиж байсан ч урсгал ЭХЭЛСНЭЭС хойш 5 минутын дараа
+  // session устдаг байв. Одоо мессеж бүрийн дараа идэвхийг сэргээнэ.
+  const activeState = userStates.get(sessionId);
+  if (activeState) {
+    activeState.lastActivity = Date.now();
   }
 
   await db.saveMessage(sessionId, 'assistant', reply, platform);

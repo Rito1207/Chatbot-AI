@@ -19,6 +19,15 @@ let syncRunning = false;
 let lastSyncTime = null;
 let syncStats = { extensions: 0, closures: 0, applications: 0, lastRun: null, errors: 0 };
 
+// ── SINCE WATERMARK ────────────────────────────────
+// Сервер асахад эхний sync бүх approved-ийг татна (restart-ын дараа
+// юу ч алдахгүй), дараагийн sync-үүд зөвхөн сүүлийн үеийнхийг татна.
+// Ингэснээр өгөгдөл өсөх тусам sync-ийн ачаалал өсөхгүй.
+// 10 минутын overlap үлдээж, цагийн зөрүү/удаашралд алдагдахаас сэргийлнэ
+// (давхар ирсэн транзакцийг db.markX функцууд changes=0-оор дедуп хийнэ).
+let sinceWatermark = null;
+const SYNC_OVERLAP_MS = 10 * 60 * 1000;
+
 // ── Нэг удаагийн sync ажиллуулах ──────────────────
 async function runSync() {
   if (syncRunning) {
@@ -32,9 +41,13 @@ async function runSync() {
   syncRunning = true;
   let updated = { extensions: 0, closures: 0, applications: 0 };
 
+  // Энэ sync-ийн эхлэх цэг + дараагийн watermark-ийг одооноос тооцно
+  const since = sinceWatermark;
+  const syncStartedAt = new Date(Date.now() - SYNC_OVERLAP_MS).toISOString();
+
   try {
     // ── 1. Баталгаажсан СУНГАЛТУУД ──
-    const extensions = await loancorp.getApprovedTransactions('extension');
+    const extensions = await loancorp.getApprovedTransactions('extension', since);
     for (const tx of extensions) {
       const result = await db.markExtensionApproved(tx.loan_number);
       if (result.changes > 0) {
@@ -44,7 +57,7 @@ async function runSync() {
     }
 
     // ── 2. Баталгаажсан ХААЛТУУД ──
-    const closures = await loancorp.getApprovedTransactions('closure');
+    const closures = await loancorp.getApprovedTransactions('closure', since);
     for (const tx of closures) {
       const result = await db.markClosureApproved(tx.loan_number);
       if (result.changes > 0) {
@@ -54,7 +67,7 @@ async function runSync() {
     }
 
     // ── 3. Баталгаажсан ХҮСЭЛТҮҮД ──
-    const applications = await loancorp.getApprovedTransactions('application');
+    const applications = await loancorp.getApprovedTransactions('application', since);
     for (const tx of applications) {
       if (tx.phone && tx.name) {
         const result = await db.markApplicationApproved(tx.phone, tx.name);
@@ -73,6 +86,8 @@ async function runSync() {
       errors: syncStats.errors
     };
     lastSyncTime = Date.now();
+    // ✅ Sync амжилттай — дараагийн удаа зөвхөн үүнээс хойшхийг татна
+    sinceWatermark = syncStartedAt;
 
     const total = updated.extensions + updated.closures + updated.applications;
     if (total > 0) {

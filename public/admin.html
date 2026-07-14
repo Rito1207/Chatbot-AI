@@ -6,367 +6,812 @@
 <title>Удирдлагын самбар — Зээлийн Туслах AI</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-  :root {
-    --navy: #0f2557;
-    --navy-light: #1e40af;
-    --blue: #3b82f6;
-    --blue-soft: #eff6ff;
-    --ink: #0f172a;
-    --slate: #475569;
-    --muted: #94a3b8;
-    --line: #e2e8f0;
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --green: #059669;
-    --green-bg: #d1fae5;
-    --amber: #d97706;
-    --amber-bg: #fef3c7;
-    --red: #dc2626;
-    --red-bg: #fee2e2;
-    --shadow: 0 1px 3px rgba(15,37,87,0.06), 0 8px 24px rgba(15,37,87,0.04);
-    --shadow-lg: 0 4px 24px rgba(15,37,87,0.10);
+  /* ═══════════════════════════════════════════════════
+     ӨНГӨНИЙ СИСТЕМ — "Оюу ба Алт"
+     Гол өнгө: оюу (тогтвортой, санхүүгийн итгэл)
+     Алт: зөвхөн мөнгөн дүн дээр (утга учиртай хэрэглээ)
+     ═══════════════════════════════════════════════════ */
+  :root, html[data-theme="light"] {
+    --bg: #EEF1F9;
+    --surface: rgba(255,255,255,.80);
+    --surface-2: rgba(232,237,246,.70);
+    --ink: #14202E;
+    --muted: #66748A;
+    --line: rgba(20,32,46,.09);
+    --accent: #0E8F84;
+    --accent-ink: #085A53;
+    --accent-soft: rgba(14,143,132,.14);
+    --gold: #9A7418;
+    --ok: #2E8F63;      --ok-soft: #DFF2E8;
+    --warn: #BC7420;    --warn-soft: #F8ECD9;
+    --danger: #C2444B;  --danger-soft: #F9E3E4;
+    --shadow: 0 1px 2px rgba(20,32,46,.05), 0 10px 30px rgba(20,32,46,.08);
+    --chart-grid: #E8ECF3;
+    --glass-blur: 18px;
+  }
+  html[data-theme="dark"] {
+    --bg: #060A14;
+    --surface: rgba(17,25,39,.66);
+    --surface-2: rgba(26,35,52,.52);
+    --ink: #E7ECF5;
+    --muted: #8A95AA;
+    --line: rgba(255,255,255,.09);
+    --accent: #3AC4B6;
+    --accent-ink: #7FE3D8;
+    --accent-soft: rgba(58,196,182,.13);
+    --gold: #DDB253;
+    --ok: #4CC38A;      --ok-soft: rgba(76,195,138,.14);
+    --warn: #E09A48;    --warn-soft: rgba(224,154,72,.14);
+    --danger: #E5686E;  --danger-soft: rgba(229,104,110,.14);
+    --shadow: 0 1px 2px rgba(0,0,0,.35), 0 14px 34px rgba(0,0,0,.45);
+    --chart-grid: #1E2940;
+    --glass-blur: 22px;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
 
   body {
-    font-family: 'Inter', sans-serif;
-    background: var(--bg);
+    font-family: 'Golos Text', system-ui, sans-serif;
+    background: transparent;
     color: var(--ink);
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
+    transition: color .25s ease;
   }
 
-  /* Дэвсгэрийн дизайн */
-  body::before {
-    content: '';
-    position: fixed;
-    top: 0; left: 0; right: 0;
-    height: 280px;
-    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
-    z-index: 0;
+  /* ═══════════════════════════════════════════════════
+     АМЬДРАЛТАЙ АРХАД — Light: бодит цаг агаар (нар/үүл/бороо/цас)
+     Dark: од харваж буй галактик
+     ═══════════════════════════════════════════════════ */
+  #skybox {
+    position: fixed; inset: 0; z-index: -2;
+    overflow: hidden; pointer-events: none;
+  }
+  #skybox > div, #skybox > span { position: absolute; inset: 0; }
+
+  .sb-gradient {
+    background: linear-gradient(180deg, #dbe2ef 0%, #eaeef6 55%, #f3f5fa 100%);
+    transition: background 1.6s ease;
+  }
+  html[data-theme="light"][data-weather="sunny"] .sb-gradient {
+    background: linear-gradient(180deg, #bfe0ff 0%, #e7f2ff 45%, #fff4dc 100%);
+  }
+  html[data-theme="light"][data-weather="cloudy"] .sb-gradient {
+    background: linear-gradient(180deg, #ccd5e3 0%, #dee4ee 55%, #eef1f7 100%);
+  }
+  html[data-theme="light"][data-weather="rainy"] .sb-gradient {
+    background: linear-gradient(180deg, #77899f 0%, #97a6bb 45%, #c2ccda 100%);
+  }
+  html[data-theme="light"][data-weather="snowy"] .sb-gradient {
+    background: linear-gradient(180deg, #d7e4f0 0%, #eaf2f9 55%, #f9fbfd 100%);
+  }
+  html[data-theme="dark"] .sb-gradient {
+    background: radial-gradient(ellipse 120% 80% at 50% -10%, #0d1a33 0%, #060A14 55%, #030509 100%);
   }
 
-  .wrap { position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; padding: 32px 24px 64px; }
+  /* ── Нар (sunny) ── */
+  .sb-sun { display: none; }
+  html[data-theme="light"][data-weather="sunny"] .sb-sun { display: block; }
+  .sb-sun-glow {
+    position: absolute; top: -10%; right: 6%;
+    width: 440px; height: 440px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,235,180,.55) 0%, rgba(255,214,120,.26) 38%, rgba(255,214,120,0) 70%);
+    filter: blur(1px);
+    animation: sunPulse 9s ease-in-out infinite alternate;
+  }
+  .sb-sun-rays {
+    position: absolute; top: -35%; right: -20%;
+    width: 900px; height: 900px;
+    background: conic-gradient(from 0deg,
+      transparent 0deg, rgba(255,238,196,.12) 6deg, transparent 14deg,
+      transparent 50deg, rgba(255,238,196,.10) 56deg, transparent 64deg,
+      transparent 100deg, rgba(255,238,196,.12) 106deg, transparent 114deg,
+      transparent 150deg, rgba(255,238,196,.10) 156deg, transparent 164deg,
+      transparent 200deg, rgba(255,238,196,.12) 206deg, transparent 214deg,
+      transparent 250deg, rgba(255,238,196,.10) 256deg, transparent 264deg,
+      transparent 300deg, rgba(255,238,196,.12) 306deg, transparent 314deg,
+      transparent 350deg, rgba(255,238,196,.10) 356deg, transparent 360deg);
+    opacity: .8;
+    animation: rayRotate 140s linear infinite;
+  }
+  @keyframes sunPulse { from { transform: scale(1); opacity: .85; } to { transform: scale(1.07); opacity: 1; } }
+  @keyframes rayRotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
-  /* ── Толгой ── */
-  header { color: white; margin-bottom: 32px; display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
-  .brand { display: flex; align-items: center; gap: 14px; }
-  .brand-icon {
-    width: 52px; height: 52px; border-radius: 14px;
-    background: rgba(255,255,255,0.15);
-    backdrop-filter: blur(10px);
+  /* ── Үүл (cloudy / rainy / snowy) ── */
+  .sb-clouds { display: none; }
+  html[data-theme="light"][data-weather="cloudy"] .sb-clouds,
+  html[data-theme="light"][data-weather="rainy"] .sb-clouds,
+  html[data-theme="light"][data-weather="snowy"] .sb-clouds { display: block; }
+  .cloud {
+    position: absolute; border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.85), rgba(255,255,255,0) 70%);
+    filter: blur(7px);
+    opacity: .5;
+  }
+  html[data-theme="light"][data-weather="rainy"] .cloud {
+    background: radial-gradient(ellipse at center, rgba(120,132,150,.75), rgba(120,132,150,0) 70%);
+    opacity: .6;
+  }
+  .cloud.c1 { width: 360px; height: 130px; top: 6%;  left: -12%; animation: driftCloud 100s linear infinite; }
+  .cloud.c2 { width: 260px; height: 100px; top: 24%; left: 38%;  animation: driftCloud 140s linear infinite reverse; opacity: .38; }
+  .cloud.c3 { width: 420px; height: 150px; top: 0%;  left: 62%;  animation: driftCloud 170s linear infinite; opacity: .32; }
+  @keyframes driftCloud { from { transform: translateX(-12vw); } to { transform: translateX(120vw); } }
+
+  /* ── Бороо (rainy) ── */
+  .sb-rain { display: none; opacity: .4; }
+  html[data-theme="light"][data-weather="rainy"] .sb-rain { display: block; }
+  .sb-rain {
+    background-image: repeating-linear-gradient(112deg,
+      transparent 0 8px, rgba(255,255,255,.5) 8px 9px, transparent 9px 46px);
+    background-size: 4px 160px;
+    animation: rainFall .55s linear infinite;
+  }
+  @keyframes rainFall { from { background-position: 0 0; } to { background-position: -46px 160px; } }
+
+  /* ── Цас (snowy) ── */
+  .sb-snow { display: none; opacity: .75; }
+  html[data-theme="light"][data-weather="snowy"] .sb-snow { display: block; }
+  .sb-snow {
+    background-image:
+      radial-gradient(2px 2px at 10% 20%, rgba(255,255,255,.95), transparent),
+      radial-gradient(2.5px 2.5px at 40% 70%, rgba(255,255,255,.9), transparent),
+      radial-gradient(2px 2px at 70% 30%, rgba(255,255,255,.95), transparent),
+      radial-gradient(2px 2px at 90% 90%, rgba(255,255,255,.85), transparent),
+      radial-gradient(2.5px 2.5px at 25% 85%, rgba(255,255,255,.9), transparent),
+      radial-gradient(2px 2px at 55% 15%, rgba(255,255,255,.95), transparent);
+    background-repeat: repeat;
+    background-size: 260px 260px;
+    animation: snowFall 14s linear infinite;
+  }
+  @keyframes snowFall { from { background-position: 0 0; } to { background-position: 60px 260px; } }
+
+  /* ── Галактик (dark mode) ── */
+  .sb-nebula, .sb-stars, .sb-meteors { display: none; }
+  html[data-theme="dark"] .sb-nebula,
+  html[data-theme="dark"] .sb-stars,
+  html[data-theme="dark"] .sb-meteors { display: block; }
+
+  .sb-nebula {
+    background:
+      radial-gradient(ellipse 90% 55% at 12% -12%, rgba(58,196,182,.32), transparent 60%),
+      radial-gradient(ellipse 70% 60% at 105% 0%, rgba(148,92,255,.26), transparent 55%),
+      radial-gradient(ellipse 85% 70% at 45% 118%, rgba(64,110,255,.26), transparent 60%),
+      radial-gradient(ellipse 55% 50% at 88% 82%, rgba(221,178,83,.16), transparent 55%);
+    animation: nebulaDrift 46s ease-in-out infinite alternate;
+  }
+  @keyframes nebulaDrift {
+    0%   { transform: scale(1) translate(0, 0); }
+    100% { transform: scale(1.1) translate(-2.5%, 2.5%); }
+  }
+
+  .sb-stars {
+    opacity: .6;
+    background-image:
+      radial-gradient(1.4px 1.4px at 8% 15%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 35% 62%, #fff, transparent 100%),
+      radial-gradient(1.6px 1.6px at 58% 18%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 78% 74%, #fff, transparent 100%),
+      radial-gradient(1.2px 1.2px at 22% 86%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 93% 42%, #fff, transparent 100%),
+      radial-gradient(1.4px 1.4px at 48% 48%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 68% 92%, #fff, transparent 100%),
+      radial-gradient(1.3px 1.3px at 4% 46%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 84% 8%, #fff, transparent 100%);
+    background-repeat: repeat;
+    background-size: 340px 340px;
+    animation: starTwinkle 5s ease-in-out infinite alternate, starDrift 240s linear infinite;
+  }
+  @keyframes starTwinkle { from { opacity: .28; } to { opacity: .62; } }
+  @keyframes starDrift { from { background-position: 0 0; } to { background-position: -340px 340px; } }
+
+  /* ── Од харвалт (dark mode signature) ── */
+  .meteor {
+    position: absolute; top: 0; left: 0;
+    width: 140px; height: 2px;
+    background: linear-gradient(90deg, #fff, rgba(255,255,255,.6) 12%, transparent);
+    border-radius: 2px;
+    opacity: 0;
+    filter: drop-shadow(0 0 3px rgba(255,255,255,.7));
+  }
+  .meteor.m1 { top: 10%; left: 62%; animation: shoot 8s linear infinite; animation-delay: .5s; }
+  .meteor.m2 { top: 32%; left: 24%; animation: shoot 10s linear infinite; animation-delay: 4s; }
+  .meteor.m3 { top: 4%;  left: 82%; animation: shoot 13s linear infinite; animation-delay: 7.5s; }
+  @keyframes shoot {
+    0%   { transform: translate(0, 0) rotate(35deg); opacity: 0; }
+    2%   { opacity: 1; }
+    16%  { transform: translate(-360px, 250px) rotate(35deg); opacity: 0; }
+    100% { opacity: 0; }
+  }
+
+  ::selection { background: var(--accent); color: #fff; }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* ═══ ТҮГЖЭЭНИЙ ДЭЛГЭЦ ═══ */
+  #lock {
+    position: fixed; inset: 0; z-index: 100;
+    background: transparent;
     display: flex; align-items: center; justify-content: center;
-    font-size: 26px;
-    border: 1px solid rgba(255,255,255,0.2);
+    padding: 24px;
   }
-  .brand h1 { font-family: 'Sora', sans-serif; font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
-  .brand p { opacity: 0.8; font-size: 14px; margin-top: 2px; }
+  #lock.hidden { display: none; }
+  .lock-card {
+    width: 100%; max-width: 400px;
+    background: var(--surface);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 40px 36px 34px;
+    box-shadow: var(--shadow);
+    text-align: center;
+    animation: lockIn .45s cubic-bezier(.22,1,.36,1) backwards;
+  }
+  @keyframes lockIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+  .lock-pulse { width: 150px; height: 36px; margin: 0 auto 18px; display: block; }
+  .lock-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .22em; color: var(--accent);
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  .lock-card h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 19px; font-weight: 600; letter-spacing: -.01em;
+    margin-bottom: 6px;
+  }
+  .lock-card p { font-size: 13.5px; color: var(--muted); margin-bottom: 24px; line-height: 1.55; }
+  .lock-input {
+    width: 100%; padding: 13px 16px;
+    font-family: 'JetBrains Mono', monospace; font-size: 14px;
+    background: var(--surface-2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 12px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .lock-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .lock-btn {
+    width: 100%; margin-top: 12px; padding: 13px;
+    font-family: 'Golos Text', sans-serif; font-size: 14.5px; font-weight: 600;
+    background: var(--accent); color: #fff;
+    border: none; border-radius: 12px; cursor: pointer;
+    transition: filter .15s, transform .1s;
+  }
+  .lock-btn:hover { filter: brightness(1.07); }
+  .lock-btn:active { transform: scale(.985); }
+  .lock-btn:disabled { opacity: .6; cursor: wait; }
+  .lock-err {
+    margin-top: 14px; font-size: 13px; color: var(--danger);
+    min-height: 18px;
+  }
+  .lock-foot {
+    margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted); letter-spacing: .06em;
+  }
 
-  .header-actions { display: flex; align-items: center; gap: 12px; }
-  .live-dot {
-    display: inline-flex; align-items: center; gap: 7px;
-    font-size: 13px; opacity: 0.9;
-    background: rgba(255,255,255,0.12);
-    padding: 8px 14px; border-radius: 20px;
-    border: 1px solid rgba(255,255,255,0.15);
+  /* ═══ ДЭЭД САМБАР ═══ */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
   }
-  .live-dot .dot {
-    width: 8px; height: 8px; border-radius: 50%;
-    background: #4ade80; box-shadow: 0 0 0 0 rgba(74,222,128,0.6);
-    animation: pulse 2s infinite;
+  .topbar-in {
+    max-width: 1280px; margin: 0 auto;
+    padding: 14px 24px;
+    display: flex; align-items: center; gap: 18px;
   }
-  @keyframes pulse {
-    0% { box-shadow: 0 0 0 0 rgba(74,222,128,0.6); }
-    70% { box-shadow: 0 0 0 8px rgba(74,222,128,0); }
-    100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-name {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 16px; font-weight: 700; letter-spacing: -.01em;
+    line-height: 1.15;
+    background: linear-gradient(135deg, var(--ink), var(--accent) 130%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .btn-refresh {
-    background: white; color: var(--navy);
-    border: none; padding: 10px 18px; border-radius: 10px;
-    cursor: pointer; font-weight: 600; font-size: 14px;
-    font-family: 'Inter', sans-serif;
+  .brand-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px; color: var(--muted); letter-spacing: .12em;
+  }
+  .top-pulse { flex: 1; height: 30px; min-width: 60px; opacity: .9; }
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .live-chip {
     display: inline-flex; align-items: center; gap: 8px;
-    transition: transform 0.15s, box-shadow 0.15s;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #7A5CFF));
+    padding: 8px 14px; border-radius: 8px;
+    letter-spacing: .16em; text-transform: uppercase; white-space: nowrap;
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+      0 6px 18px color-mix(in srgb, var(--accent) 40%, transparent);
   }
-  .btn-refresh:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
-  .btn-refresh:active { transform: translateY(0); }
+  .live-chip .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px #fff, 0 0 10px #fff;
+    animation: beat 2s infinite;
+  }
+  @keyframes beat {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,.55), 0 0 6px #fff; }
+    50% { box-shadow: 0 0 0 5px rgba(255,255,255,0), 0 0 6px #fff; }
+  }
+  .live-clock {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; font-weight: 500; color: var(--muted);
+    letter-spacing: .04em; white-space: nowrap;
+    padding: 8px 12px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--line);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+  .icon-btn {
+    width: 38px; height: 38px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--surface); color: var(--ink);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--line); border-radius: 11px;
+    cursor: pointer; font-size: 16px;
+    transition: background .15s, transform .1s;
+  }
+  .icon-btn:hover { background: var(--surface-2); }
+  .icon-btn:active { transform: scale(.94); }
 
-  /* ── Статистик картууд ── */
+  /* ═══ АГУУЛГА ═══ */
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 64px; }
+
+  .section-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--muted); margin: 34px 0 14px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .section-eyebrow::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .section-eyebrow:first-child { margin-top: 0; }
+
+  /* ── KPI картууд ── */
   .stats-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 16px;
-    margin-bottom: 28px;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 14px;
   }
   .stat-card {
-    background: var(--card); border-radius: 16px; padding: 22px;
+    background: var(--surface);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
     box-shadow: var(--shadow);
-    border: 1px solid rgba(255,255,255,0.8);
-    position: relative; overflow: hidden;
-    transition: transform 0.2s, box-shadow 0.2s;
-    animation: rise 0.5s ease backwards;
+    transition: transform .18s ease, border-color .18s ease;
+    animation: rise .5s ease backwards;
   }
-  .stat-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
-  .stat-card:nth-child(1) { animation-delay: 0.05s; }
-  .stat-card:nth-child(2) { animation-delay: 0.10s; }
-  .stat-card:nth-child(3) { animation-delay: 0.15s; }
-  .stat-card:nth-child(4) { animation-delay: 0.20s; }
-  .stat-card:nth-child(5) { animation-delay: 0.25s; }
-  .stat-card:nth-child(6) { animation-delay: 0.30s; }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-
-  .stat-card .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
-  .stat-ico {
-    width: 42px; height: 42px; border-radius: 11px;
-    display: flex; align-items: center; justify-content: center; font-size: 20px;
+  .stat-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+  .stat-card:nth-child(1) { animation-delay: .03s; }
+  .stat-card:nth-child(2) { animation-delay: .07s; }
+  .stat-card:nth-child(3) { animation-delay: .11s; }
+  .stat-card:nth-child(4) { animation-delay: .15s; }
+  .stat-card:nth-child(5) { animation-delay: .19s; }
+  .stat-card:nth-child(6) { animation-delay: .23s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .stat-label {
+    font-size: 12.5px; font-weight: 500; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
   }
-  .stat-card .label { font-size: 12.5px; color: var(--slate); font-weight: 500; letter-spacing: 0.2px; }
-  .stat-card .value { font-family: 'Sora', sans-serif; font-size: 32px; font-weight: 700; line-height: 1; margin-top: 6px; letter-spacing: -1px; }
-  .stat-card .sub { font-size: 12px; color: var(--muted); margin-top: 8px; }
-
-  .accent-blue .stat-ico { background: var(--blue-soft); }
-  .accent-green .stat-ico { background: var(--green-bg); }
-  .accent-amber .stat-ico { background: var(--amber-bg); }
-  .accent-red .stat-ico { background: var(--red-bg); }
-  .accent-green .value { color: var(--green); }
-  .accent-amber .value { color: var(--amber); }
-  .accent-red .value { color: var(--red); }
-
-  /* ── Картын grid (график + задаргаа) ── */
-  .grid-2 {
-    display: grid;
-    grid-template-columns: 1.6fr 1fr;
-    gap: 20px;
-    margin-bottom: 28px;
+  .stat-ico { font-size: 16px; opacity: .85; }
+  .stat-value {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 26px; font-weight: 600; letter-spacing: -.02em;
+    margin: 10px 0 6px;
+    font-variant-numeric: tabular-nums;
   }
+  .stat-value.v-danger { color: var(--danger); }
+  .stat-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted); letter-spacing: .02em;
+  }
+
+  /* ── Панелууд ── */
+  .grid-2 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; }
   @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
-
   .panel {
-    background: var(--card); border-radius: 18px; padding: 24px;
-    box-shadow: var(--shadow); border: 1px solid var(--line);
+    background: var(--surface);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 14px;
   }
-  .panel h3 {
-    font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 600;
-    margin-bottom: 4px; display: flex; align-items: center; gap: 9px;
-  }
-  .panel .panel-sub { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+  .panel h3 { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
+  .panel-sub { font-size: 12.5px; color: var(--muted); margin: 3px 0 16px; }
+  .chart-box { height: 260px; }
+  .donut-box { height: 240px; display: flex; align-items: center; justify-content: center; }
 
-  .chart-box { position: relative; height: 280px; }
-  .donut-box { position: relative; height: 220px; margin-bottom: 8px; }
-
-  /* Ангиллын мөрүүд */
-  .class-list { display: flex; flex-direction: column; gap: 11px; }
+  /* ── Ангилал ── */
+  .class-list { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
   .class-row { display: flex; align-items: center; gap: 12px; }
   .class-tag {
-    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    font-family: 'JetBrains Mono', monospace;
+    width: 28px; height: 28px; border-radius: 9px;
+    color: #fff; font-size: 13px; font-weight: 600;
     display: flex; align-items: center; justify-content: center;
-    font-weight: 700; font-size: 14px; color: white;
-    font-family: 'Sora', sans-serif;
+    flex-shrink: 0;
   }
-  .class-bar-wrap { flex: 1; height: 9px; background: var(--line); border-radius: 6px; overflow: hidden; }
-  .class-bar { height: 100%; border-radius: 6px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
-  .class-count { font-size: 13px; font-weight: 600; color: var(--slate); min-width: 34px; text-align: right; }
+  .class-bar-wrap { flex: 1; height: 8px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+  .class-bar { height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.22,1,.36,1); }
+  .class-count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 500; width: 42px; text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
 
-  /* ── Сүүлийн хүсэлтүүд ── */
-  .tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+  /* ── Табууд ── */
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 10px;
+    background: var(--surface-2);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    padding: 4px; border-radius: 12px;
+    overflow-x: auto;
+  }
   .tab {
-    padding: 9px 16px; cursor: pointer; font-size: 14px; font-weight: 500;
-    color: var(--muted); border-bottom: 2px solid transparent;
-    transition: all 0.15s; margin-bottom: -1px;
+    flex: 1; text-align: center;
+    padding: 9px 12px; border-radius: 9px;
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    cursor: pointer; white-space: nowrap;
+    transition: background .15s, color .15s;
+    user-select: none;
   }
-  .tab:hover { color: var(--slate); }
-  .tab.active { color: var(--navy-light); border-bottom-color: var(--navy-light); font-weight: 600; }
+  .tab:hover { color: var(--ink); }
+  .tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tab-badge {
+    display: none;
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--danger); color: #fff;
+    border-radius: 20px; padding: 1px 7px;
+    font-size: 10.5px; margin-left: 5px;
+    vertical-align: 1px;
+  }
 
+  /* ── Үйл явдлын жагсаалт ── */
   .feed { display: flex; flex-direction: column; }
   .feed-item {
-    display: flex; align-items: center; gap: 14px;
-    padding: 13px 8px; border-bottom: 1px solid #f1f5f9;
-    transition: background 0.12s;
+    display: flex; align-items: center; gap: 13px;
+    padding: 13px 8px;
+    border-bottom: 1px solid var(--line);
+    transition: background .12s;
+    border-radius: 10px;
   }
-  .feed-item:hover { background: var(--blue-soft); border-radius: 10px; }
+  .feed-item:hover { background: var(--surface-2); }
   .feed-item:last-child { border-bottom: none; }
   .feed-avatar {
-    width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
-    background: linear-gradient(135deg, var(--blue), var(--navy-light));
-    color: white; display: flex; align-items: center; justify-content: center;
-    font-weight: 600; font-size: 15px; font-family: 'Sora', sans-serif;
+    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+    background: var(--accent-soft); color: var(--accent-ink);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px; font-weight: 600;
   }
+  .feed-avatar.unh { background: var(--warn-soft); color: var(--warn); }
   .feed-main { flex: 1; min-width: 0; }
-  .feed-name { font-weight: 600; font-size: 14.5px; color: var(--ink); }
-  .feed-meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-  .feed-amount { font-family: 'Sora', sans-serif; font-weight: 600; font-size: 15px; color: var(--navy-light); text-align: right; white-space: nowrap; }
-  .feed-badge { font-size: 11px; padding: 3px 9px; border-radius: 20px; font-weight: 600; white-space: nowrap; }
-  .b-green { background: var(--green-bg); color: var(--green); }
-  .b-amber { background: var(--amber-bg); color: var(--amber); }
-  .b-red { background: var(--red-bg); color: var(--red); }
+  .feed-name {
+    font-weight: 600; font-size: 14px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .feed-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted); margin-top: 3px;
+    letter-spacing: .01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .feed-amount {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600; font-size: 13.5px; color: var(--gold);
+    text-align: right; white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .feed-badge {
+    font-size: 11px; padding: 3px 9px; border-radius: 20px;
+    font-weight: 600; white-space: nowrap; display: inline-block; margin-top: 4px;
+  }
+  .b-green { background: var(--ok-soft); color: var(--ok); }
+  .b-amber { background: var(--warn-soft); color: var(--warn); }
+  .b-red   { background: var(--danger-soft); color: var(--danger); }
+  .feed-empty {
+    text-align: center; padding: 40px 20px;
+    color: var(--muted); font-size: 13.5px; line-height: 1.6;
+  }
+  .btn-resolve {
+    font-family: 'Golos Text', sans-serif;
+    border: 1px solid var(--line); background: var(--surface);
+    color: var(--ok); border-radius: 9px;
+    padding: 7px 13px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+    transition: background .15s, border-color .15s;
+  }
+  .btn-resolve:hover { background: var(--ok-soft); border-color: var(--ok); }
 
-  .feed-empty { text-align: center; padding: 36px; color: var(--muted); font-size: 14px; }
-
-  /* ── Excel татах хэсэг ── */
-  .panel-full { margin-bottom: 24px; }
+  /* ── Тайлан ── */
   .report-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px; margin-bottom: 20px;
   }
   .report-card {
-    border: 1.5px solid var(--line); border-radius: 13px; padding: 16px 18px;
-    cursor: pointer; transition: all 0.18s; background: white;
-    display: flex; align-items: center; gap: 14px;
+    display: flex; align-items: center; gap: 13px;
+    padding: 14px 16px;
+    background: var(--surface-2);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid transparent;
+    border-radius: 13px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, transform .12s;
   }
-  .report-card:hover { border-color: var(--blue); background: var(--blue-soft); transform: translateY(-2px); box-shadow: 0 6px 16px rgba(59,130,246,0.12); }
-  .report-card .r-ico {
-    width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0;
-    background: var(--blue-soft); display: flex; align-items: center; justify-content: center; font-size: 19px;
+  .report-card:hover {
+    border-color: var(--accent);
+    background: var(--surface);
+    transform: translateY(-1px);
   }
-  .report-card .r-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .report-card .r-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
-
-  .tag { display: inline-block; padding: 1px 7px; border-radius: 11px; font-size: 10px; font-weight: 600; }
-  .tag-danger { background: var(--red-bg); color: var(--red); }
-  .tag-warn { background: var(--amber-bg); color: var(--amber); }
-  .tag-ok { background: var(--green-bg); color: var(--green); }
-
+  .r-ico {
+    width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
+    background: var(--surface); border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
+  .r-main { flex: 1; min-width: 0; }
+  .r-title { font-size: 13.5px; font-weight: 600; }
+  .r-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .r-dl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px; color: var(--muted); letter-spacing: .06em;
+    flex-shrink: 0;
+  }
+  .report-card:hover .r-dl { color: var(--accent); }
+  .tag {
+    font-size: 10px; font-weight: 700; padding: 2px 7px;
+    border-radius: 20px; margin-left: 6px; vertical-align: 1px;
+  }
+  .tag-danger { background: var(--danger-soft); color: var(--danger); }
+  .tag-warn { background: var(--warn-soft); color: var(--warn); }
+  .tag-ok { background: var(--ok-soft); color: var(--ok); }
   .group-title {
-    font-family: 'Sora', sans-serif; font-size: 14px; font-weight: 600; color: var(--slate);
-    margin: 20px 0 11px; display: flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--muted); margin: 4px 0 10px;
   }
-  .group-title:first-child { margin-top: 0; }
 
-  .loading { text-align: center; padding: 50px; color: var(--muted); }
+  /* ── Бусад ── */
+  .updated {
+    text-align: center; margin-top: 28px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted); letter-spacing: .04em;
+  }
+  .loading {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 48px; color: var(--muted); font-size: 14px;
+  }
   .spinner {
-    width: 32px; height: 32px; border: 3px solid var(--line);
-    border-top-color: var(--blue); border-radius: 50%;
-    animation: spin 0.8s linear infinite; margin: 0 auto 14px;
+    width: 20px; height: 20px;
+    border: 2.5px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+  #refresh-ico { display: inline-block; }
+  .spinning { animation: spin .8s linear infinite; }
 
-  .updated { text-align: center; font-size: 12px; color: var(--muted); margin-top: 24px; }
+  /* Зүрхний цохилтын шугам — signature */
+  .pulse-path {
+    fill: none; stroke: var(--accent); stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 340; stroke-dashoffset: 340;
+    animation: draw 3.2s ease-in-out infinite;
+  }
+  @keyframes draw {
+    0% { stroke-dashoffset: 340; opacity: 0; }
+    12% { opacity: 1; }
+    55% { stroke-dashoffset: 0; opacity: 1; }
+    80% { stroke-dashoffset: 0; opacity: .25; }
+    100% { stroke-dashoffset: -30; opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    .pulse-path { stroke-dashoffset: 0; opacity: 1; }
+  }
+
+  @media (max-width: 640px) {
+    .topbar-in { padding: 12px 16px; gap: 10px; }
+    .top-pulse, .brand-sub, .live-clock { display: none; }
+    .wrap { padding: 20px 16px 48px; }
+    .stat-value { font-size: 22px; }
+  }
 </style>
 </head>
 <body>
 
-<div class="wrap">
-  <header>
+<!-- ═══ АРХАД: цаг агаар (light) / галактик (dark) ═══ -->
+<div id="skybox" aria-hidden="true">
+  <div class="sb-gradient"></div>
+  <div class="sb-nebula"></div>
+  <div class="sb-stars"></div>
+  <div class="sb-sun">
+    <div class="sb-sun-rays"></div>
+    <div class="sb-sun-glow"></div>
+  </div>
+  <div class="sb-clouds">
+    <span class="cloud c1"></span>
+    <span class="cloud c2"></span>
+    <span class="cloud c3"></span>
+  </div>
+  <div class="sb-rain"></div>
+  <div class="sb-snow"></div>
+  <div class="sb-meteors">
+    <span class="meteor m1"></span>
+    <span class="meteor m2"></span>
+    <span class="meteor m3"></span>
+  </div>
+</div>
+
+<!-- ═══ ТҮГЖЭЭНИЙ ДЭЛГЭЦ ═══ -->
+<div id="lock">
+  <div class="lock-card">
+    <svg class="lock-pulse" viewBox="0 0 150 36" aria-hidden="true">
+      <path class="pulse-path" d="M0 18 H38 L46 18 L52 6 L60 30 L66 12 L71 18 H150"/>
+    </svg>
+    <div class="lock-eyebrow">Хаалттай бүс</div>
+    <h1>Удирдлагын самбар</h1>
+    <p>Энэ хуудас зөвхөн эрх бүхий админд зориулагдсан.<br>Нэвтрэхийн тулд admin key-ээ оруулна уу.</p>
+    <input type="password" id="lock-key" class="lock-input" placeholder="Admin key" autocomplete="off">
+    <button class="lock-btn" id="lock-btn" onclick="tryUnlock()">Нэвтрэх</button>
+    <div class="lock-err" id="lock-err"></div>
+    <div class="lock-foot">ЗЭЭЛИЙН ТУСЛАХ AI · ОПЕРАТОРГҮЙ СИСТЕМ</div>
+  </div>
+</div>
+
+<!-- ═══ ДЭЭД САМБАР ═══ -->
+<div class="topbar">
+  <div class="topbar-in">
     <div class="brand">
-      <div class="brand-icon">🏦</div>
       <div>
-        <h1>Удирдлагын самбар</h1>
-        <p id="org-name">Зээлийн Туслах AI</p>
+        <div class="brand-name">Зээлийн Туслах</div>
+        <div class="brand-sub">УДИРДЛАГЫН САМБАР</div>
       </div>
     </div>
-    <div class="header-actions">
-      <span class="live-dot"><span class="dot"></span> Шууд холбогдсон</span>
-      <button class="btn-refresh" onclick="loadAll()">
-        <span id="refresh-ico">⟳</span> Шинэчлэх
-      </button>
+    <svg class="top-pulse" viewBox="0 0 300 30" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <path class="pulse-path" d="M0 15 H100 L112 15 L120 4 L130 26 L138 9 L145 15 H300"/>
+    </svg>
+    <div class="top-actions">
+      <span class="live-chip"><span class="dot"></span> Шууд</span>
+      <span class="live-clock" id="live-clock"></span>
+      <button class="icon-btn" onclick="toggleTheme()" title="Гэрэл / Харанхуй горим" aria-label="Горим солих"><span id="theme-ico">◐</span></button>
+      <button class="icon-btn" onclick="loadAll()" title="Шинэчлэх" aria-label="Шинэчлэх"><span id="refresh-ico">⟳</span></button>
+      <button class="icon-btn" onclick="lockDashboard()" title="Түгжих" aria-label="Түгжих">⏻</button>
     </div>
-  </header>
+  </div>
+</div>
 
-  <!-- Статистик -->
+<div class="wrap">
+
+  <div class="section-eyebrow">Өнөөдрийн байдал</div>
   <div id="stats" class="stats-grid">
-    <div class="loading" style="grid-column:1/-1;"><div class="spinner"></div>Ачааллаж байна...</div>
+    <div class="loading" style="grid-column:1/-1;"><div class="spinner"></div>Ачааллаж байна…</div>
   </div>
 
-  <!-- График + Ангилал -->
+  <div class="section-eyebrow">Идэвх ба ангилал</div>
   <div class="grid-2">
     <div class="panel">
-      <h3>📈 7 хоногийн идэвх</h3>
+      <h3>7 хоногийн идэвх</h3>
       <p class="panel-sub">Өдөр тутмын хүсэлт, сунгалт, хаалт</p>
       <div class="chart-box"><canvas id="activityChart"></canvas></div>
     </div>
-
     <div class="panel">
-      <h3>🎯 Харилцагчдын ангилал</h3>
+      <h3>Харилцагчдын ангилал</h3>
       <p class="panel-sub">LoanCorp системээс</p>
       <div id="classBreakdown" class="class-list">
-        <div class="feed-empty">Ачааллаж байна...</div>
+        <div class="feed-empty">Ачааллаж байна…</div>
       </div>
     </div>
   </div>
 
-  <!-- Сүүлийн үйл явдлууд -->
+  <div class="section-eyebrow">Bot-ийн үйл ажиллагаа</div>
   <div class="grid-2">
     <div class="panel">
-      <h3>🕐 Сүүлийн үйл явдлууд</h3>
+      <h3>Сүүлийн үйл явдлууд</h3>
       <p class="panel-sub">Bot-аар хийгдсэн хамгийн сүүлийн үйлдлүүд</p>
       <div class="tabs">
-        <div class="tab active" onclick="switchTab('applications', this)">📋 Хүсэлт</div>
-        <div class="tab" onclick="switchTab('extensions', this)">🔄 Сунгалт</div>
-        <div class="tab" onclick="switchTab('closures', this)">💳 Хаалт</div>
+        <div class="tab active" onclick="switchTab('applications', this)">Хүсэлт</div>
+        <div class="tab" onclick="switchTab('extensions', this)">Сунгалт</div>
+        <div class="tab" onclick="switchTab('closures', this)">Хаалт</div>
+        <div class="tab" onclick="switchTab('unhandled', this)">Ойлгогдоогүй<span id="unh-count" class="tab-badge"></span></div>
       </div>
       <div id="feed" class="feed">
-        <div class="feed-empty">Ачааллаж байна...</div>
+        <div class="feed-empty">Ачааллаж байна…</div>
       </div>
     </div>
-
     <div class="panel">
-      <h3>📱 Сувгийн задаргаа</h3>
+      <h3>Сувгийн задаргаа</h3>
       <p class="panel-sub">Хэрэглэгчид аль сувгаар ханджээ</p>
       <div class="donut-box"><canvas id="platformChart"></canvas></div>
     </div>
   </div>
 
-  <!-- Excel татах -->
-  <div class="panel panel-full">
-    <h3>📥 Excel тайлан татах</h3>
-    <p class="panel-sub">Доорх тайлангуудаас сонгож профессионал Excel файл татаж авна уу</p>
-
-    <div class="group-title">📋 Хүсэлт ба зээл</div>
+  <div class="section-eyebrow">Excel тайлан</div>
+  <div class="panel">
+    <div class="group-title">Хүсэлт ба зээл</div>
     <div class="report-grid">
-      <div class="report-card" onclick="dl('/api/export/applications')">
+      <div class="report-card" onclick="dl('/api/export/applications')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/applications')">
         <div class="r-ico">📋</div>
-        <div><div class="r-title">Шинэ хүсэлтүүд</div><div class="r-desc">Bot-аар бүртгүүлсэн</div></div>
+        <div class="r-main"><div class="r-title">Шинэ хүсэлтүүд</div><div class="r-desc">Bot-аар бүртгүүлсэн</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/active')">
+      <div class="report-card" onclick="dl('/api/export/active')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/active')">
         <div class="r-ico">💰</div>
-        <div><div class="r-title">Идэвхтэй зээл</div><div class="r-desc">Одоогийн төлөв, үлдэгдэл</div></div>
+        <div class="r-main"><div class="r-title">Идэвхтэй зээл</div><div class="r-desc">Одоогийн төлөв, үлдэгдэл</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/active/overdue')">
+      <div class="report-card" onclick="dl('/api/export/active/overdue')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/active/overdue')">
         <div class="r-ico">⚠️</div>
-        <div><div class="r-title">Хэтэрсэн зээл <span class="tag tag-danger">Чухал</span></div><div class="r-desc">Хугацаа хэтэрсэн идэвхтэй</div></div>
+        <div class="r-main"><div class="r-title">Хэтэрсэн зээл<span class="tag tag-danger">Чухал</span></div><div class="r-desc">Хугацаа хэтэрсэн идэвхтэй</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
     </div>
 
-    <div class="group-title">🔄 Сунгалт</div>
+    <div class="group-title">Сунгалт</div>
     <div class="report-grid">
-      <div class="report-card" onclick="dl('/api/export/extensions')">
+      <div class="report-card" onclick="dl('/api/export/extensions')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/extensions')">
         <div class="r-ico">📊</div>
-        <div><div class="r-title">Бүх сунгалт</div><div class="r-desc">Bot-аар сунгасан бүгд</div></div>
+        <div class="r-main"><div class="r-title">Бүх сунгалт</div><div class="r-desc">Bot-аар сунгасан бүгд</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/extensions/overdue')">
+      <div class="report-card" onclick="dl('/api/export/extensions/overdue')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/extensions/overdue')">
         <div class="r-ico">⚠️</div>
-        <div><div class="r-title">Хэтэрсэн ч сунгасан <span class="tag tag-warn">Анхаар</span></div><div class="r-desc">Хэтэрсэн үед сунгасан</div></div>
+        <div class="r-main"><div class="r-title">Хэтэрсэн ч сунгасан<span class="tag tag-warn">Анхаар</span></div><div class="r-desc">Хэтэрсэн үед сунгасан</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/extensions/normal')">
+      <div class="report-card" onclick="dl('/api/export/extensions/normal')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/extensions/normal')">
         <div class="r-ico">✅</div>
-        <div><div class="r-title">Хэвийн сунгалт</div><div class="r-desc">Хэвийн төлөвт сунгасан</div></div>
+        <div class="r-main"><div class="r-title">Хэвийн сунгалт</div><div class="r-desc">Хэвийн төлөвт сунгасан</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
     </div>
 
-    <div class="group-title">💳 Хаалт</div>
+    <div class="group-title">Хаалт</div>
     <div class="report-grid">
-      <div class="report-card" onclick="dl('/api/export/closed')">
+      <div class="report-card" onclick="dl('/api/export/closed')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/closed')">
         <div class="r-ico">📊</div>
-        <div><div class="r-title">Бүх хаалт</div><div class="r-desc">Хаах хүсэлт өгсөн</div></div>
+        <div class="r-main"><div class="r-title">Бүх хаалт</div><div class="r-desc">Хаах хүсэлт өгсөн</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/closed/overdue')">
+      <div class="report-card" onclick="dl('/api/export/closed/overdue')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/closed/overdue')">
         <div class="r-ico">⚠️</div>
-        <div><div class="r-title">Хэтэрсэн ч хаасан <span class="tag tag-warn">Анхаар</span></div><div class="r-desc">Хэтэрсэн зээлийг дарж хаасан</div></div>
+        <div class="r-main"><div class="r-title">Хэтэрсэн ч хаасан<span class="tag tag-warn">Анхаар</span></div><div class="r-desc">Хэтэрсэн зээлийг дарж хаасан</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
-      <div class="report-card" onclick="dl('/api/export/closed/normal')">
+      <div class="report-card" onclick="dl('/api/export/closed/normal')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/closed/normal')">
         <div class="r-ico">✅</div>
-        <div><div class="r-title">Хэвийн хаасан <span class="tag tag-ok">Сайн</span></div><div class="r-desc">Хугацаандаа хаасан</div></div>
+        <div class="r-main"><div class="r-title">Хэвийн хаасан<span class="tag tag-ok">Сайн</span></div><div class="r-desc">Хугацаандаа хаасан</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
     </div>
 
-    <div class="group-title">💬 Яриа</div>
+    <div class="group-title">Яриа</div>
     <div class="report-grid">
-      <div class="report-card" onclick="dl('/api/export/conversations')">
+      <div class="report-card" onclick="dl('/api/export/conversations')" role="button" tabindex="0" onkeydown="if(event.key==='Enter')dl('/api/export/conversations')">
         <div class="r-ico">💬</div>
-        <div><div class="r-title">Бүх ярианы лог</div><div class="r-desc">Web, Facebook бүгд</div></div>
+        <div class="r-main"><div class="r-title">Бүх ярианы лог</div><div class="r-desc">Web, Facebook бүгд</div></div>
+        <div class="r-dl">↓ XLSX</div>
       </div>
     </div>
   </div>
@@ -375,16 +820,183 @@
 </div>
 
 <script>
+// ═══════════════════════════════════════════════
+// 🎨 ГОРИМ (light / dark)
+// ═══════════════════════════════════════════════
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('admin_theme', theme);
+  document.getElementById('theme-ico').textContent = theme === 'dark' ? '◑' : '◐';
+  // График theme-ийн өнгөө дагаж дахин зурагдана
+  if (dashboardData) {
+    try { renderActivityChart(dashboardData.dailyActivity); } catch(e) {}
+    try { renderPlatformChart(dashboardData.platformBreakdown); } catch(e) {}
+  }
+}
+function toggleTheme() {
+  const cur = document.documentElement.dataset.theme || 'light';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+}
+// Эхний горим: хадгалсан сонголт → үгүй бол системийн тохиргоо
+(function initTheme() {
+  const saved = localStorage.getItem('admin_theme');
+  const prefers = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = saved || prefers;
+})();
+
+// ═══════════════════════════════════════════════
+// 🌦 ЦАГ АГААР — light горимын архадыг бодит цаг агаараар тохируулна
+// (Open-Meteo: түлхүүр шаардахгүй, үнэгүй нийтийн API)
+// ═══════════════════════════════════════════════
+const WEATHER_CACHE_KEY = 'admin_weather_cache';
+const WEATHER_CACHE_MS = 30 * 60 * 1000;
+const DEFAULT_COORDS = { lat: 47.9184, lon: 106.9177 }; // Улаанбаатар
+
+function getCoords() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(DEFAULT_COORDS);
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(DEFAULT_COORDS),
+      { timeout: 4000, maximumAge: 3600000 }
+    );
+  });
+}
+
+function weatherCategory(code, isDay) {
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snowy';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) return 'rainy';
+  if ((code === 0 || code === 1) && isDay) return 'sunny';
+  return 'cloudy';
+}
+
+async function fetchWeather() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
+    if (cached && (Date.now() - cached.ts < WEATHER_CACHE_MS)) return cached.data;
+  } catch (e) {}
+
+  const { lat, lon } = await getCoords();
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,is_day&timezone=auto`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('weather fetch failed');
+  const json = await res.json();
+  const data = { code: json.current.weather_code, isDay: !!json.current.is_day };
+  localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+  return data;
+}
+
+async function applyWeather() {
+  try {
+    const w = await fetchWeather();
+    document.documentElement.dataset.weather = weatherCategory(w.code, w.isDay);
+  } catch (e) {
+    document.documentElement.dataset.weather = 'cloudy';
+  }
+}
+applyWeather();
+setInterval(applyWeather, WEATHER_CACHE_MS);
+
+// ═══════════════════════════════════════════════
+// 🕐 ШУУД ЦАГ — топбар дээрх он/сар/өдөр/цаг
+// ═══════════════════════════════════════════════
+function updateClock() {
+  const el = document.getElementById('live-clock');
+  if (!el) return;
+  const now = new Date();
+  const datePart = now.toLocaleDateString('mn-MN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timePart = now.toLocaleTimeString('mn-MN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  el.textContent = datePart + ' · ' + timePart;
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// CSS хувьсагчийн бодит утгыг авах (графикт хэрэглэнэ)
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+// ═══════════════════════════════════════════════
+// 🔐 ADMIN KEY — түгжээний дэлгэц
+// ═══════════════════════════════════════════════
+// sessionStorage-д хадгална: таб хаагдахад устана.
+// Key буруу бол 401/403 ирж, түгжээ рүү буцна.
+function getAdminKey() {
+  return sessionStorage.getItem('admin_key');
+}
+function showLock(errMsg) {
+  document.getElementById('lock').classList.remove('hidden');
+  document.getElementById('lock-err').textContent = errMsg || '';
+  document.getElementById('lock-key').value = '';
+  setTimeout(() => document.getElementById('lock-key').focus(), 50);
+}
+function hideLock() {
+  document.getElementById('lock').classList.add('hidden');
+}
+function lockDashboard() {
+  sessionStorage.removeItem('admin_key');
+  showLock();
+}
+async function tryUnlock() {
+  const input = document.getElementById('lock-key');
+  const btn = document.getElementById('lock-btn');
+  const err = document.getElementById('lock-err');
+  const key = input.value.trim();
+  if (!key) { err.textContent = 'Key хоосон байна.'; return; }
+
+  btn.disabled = true;
+  btn.textContent = 'Шалгаж байна…';
+  err.textContent = '';
+  sessionStorage.setItem('admin_key', key);
+
+  const ok = await loadAll();
+  btn.disabled = false;
+  btn.textContent = 'Нэвтрэх';
+  if (ok) {
+    hideLock();
+  } else {
+    sessionStorage.removeItem('admin_key');
+    err.textContent = 'Key буруу байна. Дахин шалгаад оруулна уу.';
+    input.focus();
+  }
+}
+document.getElementById('lock-key').addEventListener('keydown', e => {
+  if (e.key === 'Enter') tryUnlock();
+});
+
+// fetch-ийг admin key-тэй хийх туслах
+async function adminFetch(url) {
+  const key = getAdminKey();
+  if (!key) throw new Error('no-key');
+  const res = await fetch(url, { headers: { 'x-admin-key': key } });
+  if (res.status === 401 || res.status === 403) throw new Error('bad-key');
+  return res;
+}
+
+// ═══════════════════════════════════════════════
+// ТУСЛАХ ФУНКЦУУД
+// ═══════════════════════════════════════════════
 let activityChart = null;
 let platformChart = null;
 let dashboardData = null;
+let unhandledData = null;
+let currentTab = 'applications';
 
-const fmt = n => Number(n || 0).toLocaleString('mn-MN');
+// XSS-ээс хамгаалах: хэрэглэгчийн бичсэн текстийг HTML болгохгүй
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+const fmt = n => (n === null || n === undefined) ? '0' : Number(n).toLocaleString('mn-MN');
 const fmtMoney = n => fmt(n) + '₮';
 
-const CLASS_COLORS = {
-  A: '#059669', B: '#3b82f6', C: '#d97706', D: '#ea580c', E: '#dc2626'
-};
+function classColors() {
+  return {
+    A: cssVar('--ok'), B: cssVar('--accent'), C: cssVar('--gold'),
+    D: cssVar('--warn'), E: cssVar('--danger')
+  };
+}
 
 function initials(name) {
   if (!name) return '?';
@@ -403,50 +1015,75 @@ function relativeTime(dateStr) {
   return d.toLocaleDateString('mn-MN');
 }
 
+// ═══════════════════════════════════════════════
+// ӨГӨГДӨЛ АЧААЛАХ
+// ═══════════════════════════════════════════════
+// true = амжилттай, false = key буруу/алдаа (түгжээнд ашиглана)
 async function loadAll() {
   const ico = document.getElementById('refresh-ico');
-  ico.style.display = 'inline-block';
-  ico.style.animation = 'spin 0.8s linear infinite';
+  ico.classList.add('spinning');
 
   try {
-    const res = await fetch('/api/dashboard');
+    const res = await adminFetch('/api/dashboard');
     dashboardData = await res.json();
+
+    // Ойлгогдоогүй мессежүүдийг зэрэг ачаална
+    try {
+      const unhRes = await adminFetch('/api/unhandled');
+      unhandledData = await unhRes.json();
+      const badge = document.getElementById('unh-count');
+      if (unhandledData.total > 0) {
+        badge.textContent = unhandledData.total;
+        badge.style.display = 'inline-block';
+      } else {
+        badge.style.display = 'none';
+      }
+    } catch(e) { console.error('unhandled:', e); }
+
     try { renderStats(dashboardData.stats); } catch(e) { console.error('stats:', e); }
     try { renderActivityChart(dashboardData.dailyActivity); } catch(e) { console.error('activity:', e); }
     try { renderClassBreakdown(dashboardData.classificationBreakdown); } catch(e) { console.error('class:', e); }
     try { renderPlatformChart(dashboardData.platformBreakdown); } catch(e) { console.error('platform:', e); }
     try { switchTab(currentTab, null); } catch(e) { console.error('feed:', e); }
+
     document.getElementById('updated').textContent =
-      '🔄 Сүүлд шинэчилсэн: ' + new Date().toLocaleTimeString('mn-MN');
+      'Сүүлд шинэчилсэн: ' + new Date().toLocaleTimeString('mn-MN');
+    return true;
   } catch (err) {
+    if (err.message === 'bad-key' || err.message === 'no-key') {
+      // Түгжээ рүү буцаана — loadAll-ыг tryUnlock биш interval дуудсан бол
+      if (document.getElementById('lock').classList.contains('hidden')) {
+        showLock('Хандах эрх дууссан байна. Key-ээ дахин оруулна уу.');
+      }
+      return false;
+    }
     console.error(err);
     document.getElementById('stats').innerHTML =
-      '<div class="loading" style="grid-column:1/-1;">❌ Өгөгдөл ачаалахад алдаа гарлаа</div>';
+      '<div class="loading" style="grid-column:1/-1;">Өгөгдөл ачаалж чадсангүй. Сервер ажиллаж байгаа эсэхийг шалгаад «Шинэчлэх» товчийг дарна уу.</div>';
+    return false;
   } finally {
-    setTimeout(() => { ico.style.animation = ''; }, 800);
+    setTimeout(() => ico.classList.remove('spinning'), 700);
   }
 }
 
+// ═══════════════════════════════════════════════
+// ХАРУУЛАХ ФУНКЦУУД
+// ═══════════════════════════════════════════════
 function renderStats(s) {
   if (!s) return;
   const cards = [
-    { ico: '💬', cls: 'accent-blue', label: 'Нийт яриа', val: s.totalConversations, sub: (s.totalMessages || 0) + ' мессеж' },
-    { ico: '📋', cls: 'accent-green', label: 'Шинэ хүсэлт', val: s.newApplications, sub: 'хүлээгдэж буй' },
-    { ico: '💰', cls: 'accent-blue', label: 'Идэвхтэй зээл', val: s.activeLoans, sub: 'LoanCorp-аас' },
-    { ico: '⚠️', cls: 'accent-red', label: 'Хэтэрсэн зээл', val: s.overdueLoans, sub: 'анхаарал шаардлагатай' },
-    { ico: '🔄', cls: 'accent-amber', label: 'Сунгалт', val: s.extensionRequests, sub: (s.overdueExtensions || 0) + ' хэтэрсэн үед' },
-    { ico: '✅', cls: 'accent-green', label: 'Хаасан зээл', val: s.closedLoans, sub: (s.normalClosed || 0) + ' хэвийн' }
+    { ico: '💬', label: 'Нийт яриа', val: s.totalConversations, sub: fmt(s.totalMessages || 0) + ' мессеж' },
+    { ico: '📋', label: 'Шинэ хүсэлт', val: s.newApplications, sub: 'хүлээгдэж буй' },
+    { ico: '💰', label: 'Идэвхтэй зээл', val: s.activeLoans, sub: 'LoanCorp-аас' },
+    { ico: '⚠️', label: 'Хэтэрсэн зээл', val: s.overdueLoans, sub: 'анхаарал шаардлагатай', danger: true },
+    { ico: '🔄', label: 'Сунгалт', val: s.extensionRequests, sub: fmt(s.overdueExtensions || 0) + ' хэтэрсэн үед' },
+    { ico: '✅', label: 'Хаасан зээл', val: s.closedLoans, sub: fmt(s.normalClosed || 0) + ' хэвийн' }
   ];
   document.getElementById('stats').innerHTML = cards.map(c => `
-    <div class="stat-card ${c.cls}">
-      <div class="top">
-        <div>
-          <div class="label">${c.label}</div>
-          <div class="value">${fmt(c.val)}</div>
-        </div>
-        <div class="stat-ico">${c.ico}</div>
-      </div>
-      <div class="sub">${c.sub}</div>
+    <div class="stat-card">
+      <div class="stat-label">${c.label} <span class="stat-ico">${c.ico}</span></div>
+      <div class="stat-value ${c.danger && c.val > 0 ? 'v-danger' : ''}">${fmt(c.val)}</div>
+      <div class="stat-sub">${c.sub}</div>
     </div>
   `).join('');
 }
@@ -458,6 +1095,8 @@ function renderActivityChart(daily) {
     const dt = new Date(d.date);
     return (dt.getMonth()+1) + '/' + dt.getDate();
   });
+  const accent = cssVar('--accent'), gold = cssVar('--gold'), ok = cssVar('--ok');
+  const grid = cssVar('--chart-grid'), muted = cssVar('--muted');
   const ctx = document.getElementById('activityChart');
   if (activityChart) activityChart.destroy();
   activityChart = new Chart(ctx, {
@@ -465,17 +1104,17 @@ function renderActivityChart(daily) {
     data: {
       labels,
       datasets: [
-        { label: 'Хүсэлт', data: daily.map(d => d.applications), borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.08)', fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: '#3b82f6' },
-        { label: 'Сунгалт', data: daily.map(d => d.extensions), borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,0.06)', fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: '#d97706' },
-        { label: 'Хаалт', data: daily.map(d => d.closures), borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.06)', fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: '#059669' }
+        { label: 'Хүсэлт', data: daily.map(d => d.applications), borderColor: accent, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: accent },
+        { label: 'Сунгалт', data: daily.map(d => d.extensions), borderColor: gold, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: gold },
+        { label: 'Хаалт', data: daily.map(d => d.closures), borderColor: ok, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: ok }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16, font: { family: 'Inter', size: 12 } } } },
+      plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16, color: muted, font: { family: "'Golos Text'", size: 12 } } } },
       scales: {
-        y: { beginAtZero: true, ticks: { precision: 0, font: { family: 'Inter' } }, grid: { color: '#f1f5f9' } },
-        x: { grid: { display: false }, ticks: { font: { family: 'Inter' } } }
+        y: { beginAtZero: true, ticks: { precision: 0, color: muted, font: { family: "'JetBrains Mono'", size: 11 } }, grid: { color: grid } },
+        x: { grid: { display: false }, ticks: { color: muted, font: { family: "'JetBrains Mono'", size: 11 } } }
       }
     }
   });
@@ -484,9 +1123,10 @@ function renderActivityChart(daily) {
 function renderClassBreakdown(breakdown) {
   const box = document.getElementById('classBreakdown');
   if (!breakdown) {
-    box.innerHTML = '<div class="feed-empty">Ангиллын мэдээлэл одоогоор алга</div>';
+    box.innerHTML = '<div class="feed-empty">Ангиллын мэдээлэл одоогоор алга.<br>LoanCorp холболт идэвхжсэний дараа энд гарна.</div>';
     return;
   }
+  const COLORS = classColors();
   const classes = ['A', 'B', 'C', 'D', 'E'];
   const total = classes.reduce((s, c) => s + (breakdown[c] || 0), 0) || 1;
   box.innerHTML = classes.map(c => {
@@ -494,11 +1134,11 @@ function renderClassBreakdown(breakdown) {
     const pct = Math.round((count / total) * 100);
     return `
       <div class="class-row">
-        <div class="class-tag" style="background:${CLASS_COLORS[c]}">${c}</div>
+        <div class="class-tag" style="background:${COLORS[c]}">${c}</div>
         <div class="class-bar-wrap">
-          <div class="class-bar" style="width:${pct}%; background:${CLASS_COLORS[c]}"></div>
+          <div class="class-bar" style="width:${pct}%; background:${COLORS[c]}"></div>
         </div>
-        <div class="class-count">${count}</div>
+        <div class="class-count">${fmt(count)}</div>
       </div>
     `;
   }).join('');
@@ -508,28 +1148,30 @@ function renderPlatformChart(platforms) {
   const ctx = document.getElementById('platformChart');
   if (typeof Chart === 'undefined') { console.warn('Chart.js ачаалагдаагүй'); return; }
   if (platformChart) platformChart.destroy();
-  if (!platforms || !platforms.length) {
-    return;
-  }
-  const labelMap = { web: '🌐 Web', facebook: '📘 Facebook' };
+  if (!platforms || !platforms.length) return;
+  const labelMap = { web: 'Web', facebook: 'Facebook' };
+  const accent = cssVar('--accent'), gold = cssVar('--gold');
+  const ok = cssVar('--ok'), warn = cssVar('--warn'), muted = cssVar('--muted');
   platformChart = new Chart(ctx, {
     type: 'doughnut',
     data: {
       labels: platforms.map(p => labelMap[p.platform] || p.platform),
       datasets: [{
         data: platforms.map(p => p.count),
-        backgroundColor: ['#3b82f6', '#1e40af', '#60a5fa', '#93c5fd'],
+        backgroundColor: [accent, gold, ok, warn],
         borderWidth: 0, hoverOffset: 8
       }]
     },
     options: {
-      responsive: true, maintainAspectRatio: false, cutout: '62%',
-      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16, font: { family: 'Inter', size: 13 } } } }
+      responsive: true, maintainAspectRatio: false, cutout: '68%',
+      plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16, color: muted, font: { family: "'Golos Text'", size: 13 } } } }
     }
   });
 }
 
-let currentTab = 'applications';
+// ═══════════════════════════════════════════════
+// ТАБУУД + ҮЙЛ ЯВДЛЫН ЖАГСААЛТ
+// ═══════════════════════════════════════════════
 function switchTab(tab, el) {
   currentTab = tab;
   if (el) {
@@ -539,53 +1181,113 @@ function switchTab(tab, el) {
   if (!dashboardData) return;
   const feed = document.getElementById('feed');
 
+  // Ойлгогдоогүй мессежүүд — тусдаа өгөгдөл, тусдаа харагдац
+  if (tab === 'unhandled') {
+    const groups = (unhandledData && unhandledData.groups) || [];
+    if (!groups.length) {
+      feed.innerHTML = '<div class="feed-empty">Ойлгогдоогүй мессеж алга — bot бүх асуултыг таньж байна.<br>Шинээр гарвал энд давтамжаар нь эрэмбэлэгдэж харагдана.</div>';
+      return;
+    }
+    feed.innerHTML = groups.map(g => `
+      <div class="feed-item">
+        <div class="feed-avatar unh">${g.cnt}×</div>
+        <div class="feed-main">
+          <div class="feed-name">"${esc(g.example)}"</div>
+          <div class="feed-meta">Сүүлд: ${relativeTime(g.last_seen)} · нийт ${g.cnt} удаа</div>
+        </div>
+        <button class="btn-resolve" onclick="resolveGroup('${esc(g.normalized_text).replace(/'/g, "\\'")}')">✓ Нэмсэн</button>
+      </div>
+    `).join('');
+    return;
+  }
+
   let items = [];
   if (tab === 'applications') {
     items = (dashboardData.recentApplications || []).map(a => ({
-      name: a.name, meta: a.purpose + ' • ' + relativeTime(a.created_at),
+      name: a.name, meta: (a.purpose || '') + ' · ' + relativeTime(a.created_at),
       amount: fmtMoney(a.amount),
       badge: a.status === 'pending' ? { t: 'Хүлээгдэж буй', c: 'b-amber' } : { t: a.status, c: 'b-green' }
     }));
   } else if (tab === 'extensions') {
     items = (dashboardData.recentExtensions || []).map(e => ({
-      name: e.customer_name, meta: e.loan_number + ' • ' + e.extension_months + ' сар • ' + relativeTime(e.created_at),
+      name: e.customer_name, meta: e.loan_number + ' · ' + e.extension_months + ' сар · ' + relativeTime(e.created_at),
       amount: fmtMoney(e.fee),
       badge: e.was_overdue ? { t: 'Хэтэрсэн', c: 'b-red' } : { t: 'Хэвийн', c: 'b-green' }
     }));
   } else if (tab === 'closures') {
     items = (dashboardData.recentClosures || []).map(c => ({
-      name: c.customer_name, meta: c.loan_number + ' • ' + relativeTime(c.close_request_date),
+      name: c.customer_name, meta: c.loan_number + ' · ' + relativeTime(c.close_request_date),
       amount: fmtMoney(c.total_paid),
       badge: c.was_overdue ? { t: 'Хэтэрсэн', c: 'b-red' } : { t: 'Хэвийн', c: 'b-green' }
     }));
   }
 
   if (!items.length) {
-    feed.innerHTML = '<div class="feed-empty">📭 Одоогоор бүртгэл байхгүй</div>';
+    feed.innerHTML = '<div class="feed-empty">Одоогоор бүртгэл байхгүй.<br>Bot-оор дамжсан үйлдлүүд энд шууд харагдана.</div>';
     return;
   }
 
   feed.innerHTML = items.map(it => `
     <div class="feed-item">
-      <div class="feed-avatar">${initials(it.name)}</div>
+      <div class="feed-avatar">${esc(initials(it.name))}</div>
       <div class="feed-main">
-        <div class="feed-name">${it.name || 'Тодорхойгүй'}</div>
-        <div class="feed-meta">${it.meta}</div>
+        <div class="feed-name">${esc(it.name || 'Тодорхойгүй')}</div>
+        <div class="feed-meta">${esc(it.meta)}</div>
       </div>
       <div style="text-align:right;">
         <div class="feed-amount">${it.amount}</div>
-        <span class="feed-badge ${it.badge.c}">${it.badge.t}</span>
+        <span class="feed-badge ${it.badge.c}">${esc(it.badge.t)}</span>
       </div>
     </div>
   `).join('');
 }
 
-function dl(url) { window.location.href = url; }
+// Бүлгийг "шийдсэн" болгох — topics.js-д түлхүүр үгээ нэмсний ДАРАА дарна
+async function resolveGroup(normalized) {
+  try {
+    const key = getAdminKey();
+    if (!key) { showLock(); return; }
+    const res = await fetch('/api/unhandled/resolve', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+      body: JSON.stringify({ normalized })
+    });
+    if (!res.ok) throw new Error('resolve failed');
+    await loadAll();
+  } catch (e) {
+    alert('Тэмдэглэж чадсангүй. Сервер ажиллаж байгаа эсэхийг шалгаад дахин оролдоно уу.');
+  }
+}
 
-// Эхэлмэгц
-loadAll();
-// 30 секунд тутамд автоматаар шинэчлэх
-setInterval(loadAll, 30000);
+function dl(url) {
+  const key = getAdminKey();
+  if (!key) { showLock(); return; }
+  // Excel татахад header дамжуулах боломжгүй тул query param ашиглана
+  window.location.href = url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key);
+}
+
+// ═══════════════════════════════════════════════
+// ЭХЛҮҮЛЭХ
+// ═══════════════════════════════════════════════
+applyTheme(document.documentElement.dataset.theme || 'light');
+
+(async function boot() {
+  if (getAdminKey()) {
+    // Өмнө нэвтэрсэн — шууд ачаална, key хүчингүй бол түгжээ гарна
+    const ok = await loadAll();
+    if (ok) hideLock();
+    else showLock();
+  } else {
+    showLock();
+  }
+})();
+
+// 30 секунд тутамд автоматаар шинэчлэх (зөвхөн нэвтэрсэн үед)
+setInterval(() => {
+  if (getAdminKey() && document.getElementById('lock').classList.contains('hidden')) {
+    loadAll();
+  }
+}, 30000);
 </script>
 
 </body>

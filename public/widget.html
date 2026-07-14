@@ -309,7 +309,18 @@
 </div>
 
 <script>
-const sid = 'web_' + Math.random().toString(36).substr(2, 9);
+// 🎫 Session-ийг серверээс авна (гарын үсэгтэй — hijack-аас хамгаална).
+// sessionStorage-д хадгална: таб хаагдтал нэг яриа үргэлжилнэ.
+let sid = sessionStorage.getItem('chat_session') || null;
+
+async function ensureSession() {
+  if (sid) return sid;
+  const r = await fetch('/api/session');
+  const data = await r.json();
+  sid = data.sessionId;
+  sessionStorage.setItem('chat_session', sid);
+  return sid;
+}
 const msgs = document.getElementById('msgs');
 const txt = document.getElementById('txt');
 
@@ -400,11 +411,23 @@ async function send() {
   const typing = addTyping();
 
   try {
-    const r = await fetch('/api/chat', {
+    await ensureSession();
+    let r = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: sid, message: text })
     });
+    // Session хүчингүй болсон бол (сервер restart г.м) шинийг аваад дахин оролдоно
+    if (r.status === 401) {
+      sid = null;
+      sessionStorage.removeItem('chat_session');
+      await ensureSession();
+      r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: sid, message: text })
+      });
+    }
     const data = await r.json();
     typing.remove();
     const reply = data.reply || data.error || 'Алдаа гарлаа';

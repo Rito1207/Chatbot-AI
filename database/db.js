@@ -8,7 +8,14 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === 'production'
     ? { rejectUnauthorized: false }
-    : false
+    : false,
+  // ── Scale тохиргоо ──
+  // max: нэг instance-ийн зэрэг барих холболтын дээд хэмжээ.
+  // Олон instance ажиллуулбал (instance тоо × max) нь PostgreSQL-ийн
+  // max_connections-оос БАГА байх ёстойг санаарай.
+  max: parseInt(process.env.PG_POOL_MAX) || 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000
 });
 
 pool.on('connect', () => {
@@ -38,6 +45,22 @@ async function dbRun(sql, params = []) {
     lastID: result.rows[0]?.id || null,
     changes: result.rowCount
   };
+}
+
+// ═══════════════════════════════════════════════════
+// Chunk-аар унших generator (Excel экспортод) — сая гаруй
+// мөртэй ч LIMIT/OFFSET-ээр хэсэг хэсгээр нь урсгах тул
+// Node process санах ойд бүгдийг зэрэг ачаалахгүй
+// ═══════════════════════════════════════════════════
+async function* chunkedQuery(baseSql, params = [], chunkSize = 2000) {
+  let offset = 0;
+  while (true) {
+    const rows = await dbAll(`${baseSql} LIMIT ${chunkSize} OFFSET ${offset}`, params);
+    if (rows.length === 0) return;
+    yield rows;
+    if (rows.length < chunkSize) return;
+    offset += chunkSize;
+  }
 }
 
 // ═══════════════════════════════════════════════════
@@ -166,63 +189,86 @@ module.exports = {
   },
 
   // ═══════════════════════════════════════════════════
-  // ТАЙЛАН — Excel экспортод хэрэглэгдэнэ
+  // ТАЙЛАН — Excel экспортод хэрэглэгдэнэ (streaming)
+  // iterate* нь generator — chunk-аар өгөгдөл урсгана.
+  // *Summary нь толгой хэсэгт шууд харуулах хөнгөн нийлбэр/тоо.
   // ═══════════════════════════════════════════════════
-  async getAllApplications() {
-    return await dbAll('SELECT * FROM loan_applications ORDER BY created_at DESC');
+  iterateApplications() {
+    return chunkedQuery('SELECT * FROM loan_applications ORDER BY created_at DESC');
+  },
+  async getApplicationsSummary() {
+    // amount нь TEXT багана (чатаар чөлөөтэй бичигддэг тул "500,000₮"
+    // гэх мэт формат орж болзошгүй) — тоон бус тэмдэгтийг хасаад cast хийнэ
+    const row = await dbGet(`
+      SELECT COUNT(*)::int AS cnt,
+             COALESCE(SUM(NULLIF(regexp_replace(amount, '[^0-9]', '', 'g'), '')::numeric), 0)::bigint AS total
+      FROM loan_applications
+    `);
+    return { count: row.cnt, total: Number(row.total) };
   },
 
-  async getAllExtensions() {
-    return await dbAll('SELECT * FROM extension_requests ORDER BY created_at DESC');
+  iterateExtensions(filter = null) {
+    const where = filter === true ? 'WHERE was_overdue = TRUE'
+      : filter === false ? 'WHERE was_overdue = FALSE' : '';
+    return chunkedQuery(`SELECT * FROM extension_requests ${where} ORDER BY created_at DESC`);
+  },
+  async getExtensionsSummary(filter = null) {
+    const where = filter === true ? 'WHERE was_overdue = TRUE'
+      : filter === false ? 'WHERE was_overdue = FALSE' : '';
+    const row = await dbGet(`SELECT COUNT(*)::int AS cnt, COALESCE(SUM(fee),0)::bigint AS total FROM extension_requests ${where}`);
+    return { count: row.cnt, total: Number(row.total) };
   },
 
-  async getOverdueExtensions() {
-    return await dbAll('SELECT * FROM extension_requests WHERE was_overdue = TRUE ORDER BY created_at DESC');
+  iterateClosed(filter = null) {
+    const where = filter === true ? 'WHERE was_overdue = TRUE'
+      : filter === false ? 'WHERE was_overdue = FALSE' : '';
+    return chunkedQuery(`SELECT * FROM closed_loans ${where} ORDER BY close_request_date DESC`);
+  },
+  async getClosedSummary(filter = null) {
+    const where = filter === true ? 'WHERE was_overdue = TRUE'
+      : filter === false ? 'WHERE was_overdue = FALSE' : '';
+    const row = await dbGet(`SELECT COUNT(*)::int AS cnt, COALESCE(SUM(total_paid),0)::bigint AS total FROM closed_loans ${where}`);
+    return { count: row.cnt, total: Number(row.total) };
   },
 
-  async getNormalExtensions() {
-    return await dbAll('SELECT * FROM extension_requests WHERE was_overdue = FALSE ORDER BY created_at DESC');
-  },
-
-  async getAllClosed() {
-    return await dbAll('SELECT * FROM closed_loans ORDER BY close_request_date DESC');
-  },
-
-  async getOverdueClosed() {
-    return await dbAll('SELECT * FROM closed_loans WHERE was_overdue = TRUE ORDER BY close_request_date DESC');
-  },
-
-  async getNormalClosed() {
-    return await dbAll('SELECT * FROM closed_loans WHERE was_overdue = FALSE ORDER BY close_request_date DESC');
-  },
-
-  // Active loans — API-аас уншина
-  async getActiveLoans() {
+  // Идэвхтэй/хэтэрсэн зээл — LoanCorp API-аас хуудаслаж урсгана.
+  // API дээр endpoint байхгүй/алдаатай бол хоосон урсгаад чимээгүй зогсоно
+  // (одоогийн getActiveLoans()-ийн зан төлөвтэй ижил — dashboard/Excel эвдрэхгүй).
+  async* iterateActiveLoans() {
     try {
-      return await loancorp.getAllActiveLoans();
+      for await (const batch of loancorp.iterateAllActiveLoans()) yield batch;
     } catch (err) {
       console.error('❌ Active loans API-аас авч чадсангүй:', err.message);
-      return [];
     }
   },
-
-  async getOverdueLoans() {
+  async* iterateOverdueLoans() {
     try {
-      return await loancorp.getAllOverdueLoans();
+      for await (const batch of loancorp.iterateAllOverdueLoans()) yield batch;
     } catch (err) {
       console.error('❌ Overdue loans API-аас авч чадсангүй:', err.message);
-      return [];
     }
   },
 
-  async getAllConversations() {
-    return await dbAll(`
+  iterateConversations() {
+    return chunkedQuery(`
       SELECT c.session_id, c.platform, c.created_at, COUNT(m.id)::int as message_count
       FROM conversations c
       LEFT JOIN messages m ON m.session_id = c.session_id
       GROUP BY c.session_id, c.platform, c.created_at
       ORDER BY c.created_at DESC
     `);
+  },
+  async getConversationsSummary() {
+    const row = await dbGet(`
+      SELECT COUNT(*)::int AS cnt, COALESCE(SUM(msg_count),0)::bigint AS total
+      FROM (
+        SELECT COUNT(m.id) AS msg_count
+        FROM conversations c
+        LEFT JOIN messages m ON m.session_id = c.session_id
+        GROUP BY c.session_id
+      ) t
+    `);
+    return { count: row.cnt, total: Number(row.total) };
   },
 
   // ═══════════════════════════════════════════════════
@@ -373,6 +419,82 @@ module.exports = {
       `UPDATE loan_applications SET status = 'approved'
        WHERE phone = $1 AND name = $2 AND status = 'pending'`,
       [phone, name]
+    );
+  },
+
+  // Pool-ыг цэвэрхэн хаах (graceful shutdown-д ашиглана)
+  async closePool() {
+    await pool.end();
+    console.log('✅ PostgreSQL pool хаагдлаа');
+  },
+
+  // ═══════════════════════════════════════════════════
+  // ОЙЛГОГДООГҮЙ МЕССЕЖҮҮД
+  // ═══════════════════════════════════════════════════
+
+  // Хүснэгтийг байхгүй бол үүсгэнэ (сервер асахад дуудагдана —
+  // хуучин DB дээр migration ажиллуулахаа мартсан ч эвдрэхгүй)
+  async ensureUnhandledTable() {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS unhandled_messages (
+        id SERIAL PRIMARY KEY,
+        session_id VARCHAR(100),
+        platform VARCHAR(20) DEFAULT 'web',
+        original_text TEXT NOT NULL,
+        normalized_text TEXT NOT NULL,
+        status VARCHAR(20) DEFAULT 'new',
+        created_at TIMESTAMP DEFAULT NOW()
+      )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_unhandled_norm
+                      ON unhandled_messages(normalized_text)`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_unhandled_status
+                      ON unhandled_messages(status)`);
+  },
+
+  // Ойлгогдоогүй мессеж бүртгэх (fire-and-forget зориулалттай)
+  async saveUnhandled(sessionId, originalText, normalizedText, platform = 'web') {
+    // Хэт урт текстийг тайрч хадгална (FB-ээс урт мессеж ирж болно)
+    const orig = String(originalText || '').slice(0, 500);
+    const norm = String(normalizedText || '').trim().toLowerCase().slice(0, 500);
+    if (!norm) return;
+    await dbRun(
+      `INSERT INTO unhandled_messages
+         (session_id, platform, original_text, normalized_text)
+       VALUES ($1, $2, $3, $4)`,
+      [sessionId, platform, orig, norm]
+    );
+  },
+
+  // Давтамжаар бүлэглэсэн жагсаалт (dashboard-д)
+  async getUnhandledGroups(limit = 50) {
+    return await dbAll(
+      `SELECT normalized_text,
+              COUNT(*)::int AS cnt,
+              MAX(created_at) AS last_seen,
+              (ARRAY_AGG(original_text ORDER BY created_at DESC))[1] AS example
+       FROM unhandled_messages
+       WHERE status = 'new'
+       GROUP BY normalized_text
+       ORDER BY cnt DESC, last_seen DESC
+       LIMIT $1`,
+      [limit]
+    );
+  },
+
+  // Нийт шинэ бүртгэлийн тоо
+  async getUnhandledCount() {
+    const row = await dbGet(
+      `SELECT COUNT(*)::int AS total FROM unhandled_messages WHERE status = 'new'`
+    );
+    return row ? row.total : 0;
+  },
+
+  // Бүлгийг "шийдсэн" болгох (topics.js-д нэмсний дараа dashboard-аас дарна)
+  async resolveUnhandledGroup(normalizedText) {
+    return await dbRun(
+      `UPDATE unhandled_messages SET status = 'resolved'
+       WHERE normalized_text = $1 AND status = 'new'`,
+      [String(normalizedText || '').trim().toLowerCase()]
     );
   }
 };
