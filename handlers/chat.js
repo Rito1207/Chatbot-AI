@@ -144,6 +144,32 @@ const REGISTER_VERIFICATION = {
   maxAttempts: 2  // 2 удаа дахин оролдох эрх
 };
 
+// ── Хайлтын brute-force хамгаалалт ──────────────
+// Нэг session (FB хэрэглэгч/web session) 10 минутад дээд тал нь
+// 5 удаа хайлт хийх эрхтэй. Регистр/утасны дугаар мөрөөр туршиж
+// бусдын мэдээлэл олох оролдлогыг таслан зогсооно.
+const IDENTIFY_LIMIT = { maxLookups: 5, windowMs: 10 * 60 * 1000 };
+const identifyLimiter = new Map(); // sessionId → { count, windowStart }
+
+function identifyAllowed(sessionId) {
+  const now = Date.now();
+
+  // Map хэт томрохоос сэргийлж хуучирсан бичлэгүүдийг цэвэрлэнэ
+  if (identifyLimiter.size > 5000) {
+    for (const [k, v] of identifyLimiter) {
+      if (now - v.windowStart > IDENTIFY_LIMIT.windowMs) identifyLimiter.delete(k);
+    }
+  }
+
+  const rec = identifyLimiter.get(sessionId);
+  if (!rec || now - rec.windowStart > IDENTIFY_LIMIT.windowMs) {
+    identifyLimiter.set(sessionId, { count: 1, windowStart: now });
+    return true;
+  }
+  rec.count++;
+  return rec.count <= IDENTIFY_LIMIT.maxLookups;
+}
+
 // Огноог Монгол хэлбэрээр форматлах
 function formatDate(dateValue) {
   if (!dateValue) return '';
@@ -251,11 +277,60 @@ const RESPONSES = {
 
 🔄 Үлдсэн оролдлого: ${attemptsLeft}`,
 
+    // 🆕 Хайлтын эхний алхамд латинаар регистр бичсэн үед
+    latinRegisterIdentify: `⚠️ Уучлаарай, регистрийн дугаараа зөвхөн КИРИЛЛ үсгээр бичнэ үү.
+
+❌ Буруу: UB95011234 (латин U, B)
+✅ Зөв:  УБ95011234 (кирилл У, Б)
+
+💡 Гар дээрээ кирилл бичгийн горимыг асаагаад дахин бичнэ үү:`,
+
+    // 🆕 Регистрээр олдсон үед утсаар баталгаажуулах
+    askPhoneByRegister: `✅ Уг регистрээр бүртгэлтэй харилцагч олдлоо.
+
+🔐 Аюулгүй байдлын үүднээс бүртгэлтэй **утасны дугаараа** баталгаажуулна уу:
+
+📝 8 оронтой утасны дугаараа бичнэ үү (жишээ: 99112233):`,
+
+    // 🆕 Утасны дугаар таарахгүй
+    wrongPhone: (attemptsLeft) =>
+      `❌ Утасны дугаар таарахгүй байна.
+
+💡 Зээл дээр бүртгэлтэй утасны дугаараа бичих ёстойг анхаарна уу.
+
+🔄 Үлдсэн оролдлого: ${attemptsLeft}
+
+📝 Утасны дугаараа дахин бичнэ үү:`,
+
+    // 🆕 Утасны форматын алдаа
+    invalidPhoneFormat: (attemptsLeft) =>
+      `❌ Утасны дугаарын формат буруу байна.
+
+📋 Зөв формат: 8 оронтой тоо (жишээ: 99112233)
+
+🔄 Үлдсэн оролдлого: ${attemptsLeft}
+
+📝 Дахин бичнэ үү:`,
+
+    // 🆕 Хайлтын хязгаар хэтэрсэн (brute-force хамгаалалт)
+    tooManyLookups: `🔒 Аюулгүй байдлын үүднээс хайлтыг түр түгжлээ.
+
+Та хэт олон удаа хайлт хийлээ. 10 минутын дараа дахин оролдоно уу.
+
+📞 Яаралтай бол 7711-1234 дугаарт залгаж лавлана уу.`,
+
     notFound: `❌ Уучлаарай, та манай харилцагч биш байна.
 
 💡 Бид зөвхөн бүртгэлтэй харилцагчдын мэдээллийг өгөх боломжтой.
 
 📝 Зээлийн хүсэлт өгөхийг хүсвэл "хүсэлт" гэж бичнэ үү.`,
+
+    // 🆕 Систем холбогдохгүй үед — "харилцагч биш" гэж гомдоохгүй
+    systemBusy: `⚙️ Уучлаарай, системд түр зуурын саатал гарлаа.
+
+🔄 Хэдэн минутын дараа дахин оролдоно уу.
+
+📞 Яаралтай бол 7711-1234 дугаарт залгаж лавлана уу.`,
 
     loanList: (loans, customer) => {
       const classIcons = { A: '🟢', B: '🟡', C: '🟠', D: '🔴', E: '⚫' };
@@ -326,6 +401,7 @@ ${advice}
 💡 Та юу хиймээр байна?
   • "Хаах" — зээлээ бүрэн хаах
   • "Сунгах" — хугацаа сунгах
+  • "Гэрээ" — гэрээ, төлөлтийн хуваарь авах
   • "Буцах" — өөр зээл харах`;
     },
 
@@ -533,9 +609,55 @@ function isStrongNewIntent(text, userMessage) {
   return null;
 }
 
+// ── 📄 Гэрээ, баримт хүргэгч ────────────────────
+// Баталгаажуулалт ДАВСАН хэрэглэгчид зээлийн гэрээ/хуваарийг өгнө.
+// FB: PDF-ийг чат руу файлаар илгээнэ. Web: 10 минутын signed холбоос.
+async function deliverDocuments(sessionId, state, platform) {
+  const loancorp = require('../services/loancorpClient');
+  let docs = [];
+  try {
+    docs = await loancorp.getLoanDocuments(state.loan.loan_number);
+  } catch (err) {
+    console.error('⚠️ Баримтын жагсаалт алдаа:', err.message);
+  }
+
+  if (!docs.length) {
+    return `📄 Уучлаарай, ${state.loan.loan_number} зээлийн гэрээний цахим хувь одоогоор бүртгэлд алга байна.\n\n📞 Гэрээний хуулбарыг 7711-1234 дугаараар лавлаж авна уу.\n\n💡 Өөр үйлдэл: "Хаах" · "Сунгах" · "Буцах"`;
+  }
+
+  if (platform === 'facebook') {
+    // FB: fire-and-forget — татаж илгээх хэдэн секунд болдог тул
+    // хариултыг саатуулахгүй
+    const loanNumber = state.loan.loan_number;
+    (async () => {
+      const fb = require('./facebook');
+      for (const d of docs) {
+        try {
+          const buffer = await loancorp.downloadLoanDocument(loanNumber, d.type);
+          await fb.sendFBDocument(sessionId, buffer, d.filename);
+        } catch (err) {
+          console.error(`⚠️ Баримт илгээх алдаа (${loanNumber}/${d.type}):`, err.message);
+          fb.sendFBMessage(sessionId, `⚠️ "${d.name}" файлыг илгээж чадсангүй. Дахин "Гэрээ" гэж бичээд оролдоно уу.`);
+        }
+      }
+    })().catch(err => console.error('⚠️ Баримт илгээлт:', err.message));
+
+    return `📄 Таны баримтуудыг илгээж байна, түр хүлээнэ үү…\n\n${docs.map(d => `  • ${d.name}`).join('\n')}`;
+  }
+
+  // Web: түр signed холбоос
+  const docTokens = require('../services/docTokens');
+  const links = docs.map(d =>
+    `📄 ${d.name}:\n/api/documents/${docTokens.createDocToken(state.loan.loan_number, d.type)}`
+  ).join('\n\n');
+  return `📄 Таны зээлийн баримтууд бэлэн боллоо.\n\n${links}\n\n🔐 Холбоос 10 минутын дараа хүчингүй болно (таны мэдээллийн аюулгүй байдлын үүднээс).\n\n💡 Өөр үйлдэл: "Хаах" · "Сунгах" · "Буцах"`;
+}
+
 // ── Үндсэн боловсруулагч ────────────────────────
-async function processMessage(sessionId, userMessage, platform = 'web') {
-  await db.saveMessage(sessionId, 'user', userMessage, platform);
+// _redirected: дотоод чиглүүлэлт (жишээ нь урсгалгүй үед регистр бичихэд
+// myLoan руу оруулах) — хэрэглэгчийн мессежийг давхар хадгалахгүй
+async function processMessage(sessionId, userMessage, platform = 'web', _redirected = false) {
+  if (!_redirected) await db.saveMessage(sessionId, 'user', userMessage, platform);
 
   const normalizedMessage = normalizeInput(userMessage);
   const text = normalizedMessage.toLowerCase().trim();
@@ -552,8 +674,8 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   if (state) {
     const newIntent = isStrongNewIntent(text, userMessage);
 
-    // ⚠️ Чөлөөт текст хүлээж буй алхамд (нэр, зориулалт) топик солихгүй —
-    // учир нь хэрэглэгчийн нэр/зориулалт түлхүүр үг агуулж магадгүй.
+    // ⚠️ Чөлөөт текст хүлээж буй алхамд (нэр, зориулалт) мэдээллийн сэдэв
+    // солихгүй — хэрэглэгчийн нэр/зориулалт түлхүүр үг агуулж магадгүй.
     // Гэхдээ цуцлах үг (болих/буцах) бол ямар ч үед ажиллана.
     const isFreeTextStep =
       (state.flow === 'application' && (state.step === 'name' || state.step === 'purpose'));
@@ -568,6 +690,35 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
       // Урсгалыг цуцалж, доорх ерөнхий асуултын блок руу шилжүүлнэ
       userStates.delete(sessionId);
       state = null;
+    }
+
+    // 🆕 УРСГАЛ ХООРОНДЫН УХААЛАГ ШИЛЖИЛТ
+    // Хэрэглэгч урсгалын дундаас огт өөр үйлдэл хүсвэл (жишээ: хүсэлтийн
+    // нэрийн алхам дээр "миний зээл" гэвэл) хуучин шиг нэр гэж андуурахгүй —
+    // урсгалаа зөөлөн зогсоож шинэ хүсэлтэд нь шилжинэ.
+    if (state) {
+      const switchTopic = TOPICS.matchTopic(text, userMessage);
+      if (switchTopic && switchTopic.flow) {
+        // Урсгалын "гэр бүл": хүсэлт өгөх нь тусдаа, бусад нь баталгаажуулалтын гэр бүл.
+        // Нэг гэр бүл дотроо шилжихгүй (жишээ: зээл харж байгаад "сунгах" гэвэл
+        // урсгал доторх үйлдэл тул тэр хэвээрээ зохицуулна).
+        const FLOW_FAMILY = {
+          apply: 'application',
+          myLoan: 'verify', extend: 'verify', close: 'verify',
+          contract: 'verify', paymentCheck: 'verify'
+        };
+        const stateFamily = state.flow === 'application' ? 'application' : 'verify';
+        const differentFamily = FLOW_FAMILY[switchTopic.flow] !== stateFamily;
+        // Чөлөөт текстийн алхамд зөвхөн богино, тодорхой команд байвал шилжинэ
+        // (жишээ: "миний зээл" — шилжинэ; урт өгүүлбэрт зориулалт байж магадгүй)
+        const shortCommand = userMessage.trim().length <= 40;
+
+        if (differentFamily && (!isFreeTextStep || shortCommand)) {
+          userStates.delete(sessionId);
+          const inner = await processMessage(sessionId, userMessage, platform, true);
+          return '🔄 За, өмнөх үйлдлээ түр зогсоолоо.\n\n' + inner;
+        }
+      }
     }
   }
 
@@ -625,13 +776,22 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   // ═══ ХҮСЭЛТ АВАХ ПРОЦЕСС ═══════════════════════
   if (state?.flow === 'application') {
     if (state.step === 'name') {
-      state.data.name = userMessage;
-      state.step = 'register';
-      reply = RESPONSES.application.askRegister(userMessage);
+      // Нэр мөн эсэхийг зөөлөн шалгана — тоотой, хэт богино текстийг
+      // нэр гэж хадгалахгүй ("миний зээл" гэх мэт командыг дээрх
+      // урсгал-солилтын шалгалт аль хэдийн барьсан байгаа)
+      const nm = userMessage.trim();
+      const letters = nm.replace(/[^А-Яа-яӨөҮүЁёA-Za-z]/g, '');
+      if (/\d/.test(nm) || letters.length < 2) {
+        reply = '😊 Иргэний үнэмлэх дээрх нэрээ бичээрэй (жишээ: Батболд):\n\n💡 Болих бол "буцах" гэж бичээрэй.';
+      } else {
+        state.data.name = nm;
+        state.step = 'register';
+        reply = RESPONSES.application.askRegister(nm);
+      }
     } else if (state.step === 'register') {
       const reg = normalizedMessage.trim().toUpperCase();
       if (!isValidRegisterFormat(reg)) {
-        reply = '❌ Регистрийн дугаар буруу байна.\n\nЗөв формат: 2 үсэг + 8 тоо\n';
+        reply = '🤔 Регистрийн дугаар арай өөр харагдаж байна.\n\n📋 Зөв хэлбэр: 2 кирилл үсэг + 8 тоо\n   Жишээ: УБ95011234\n\nДахин бичээд үзээрэй:';
       } else {
         state.data.register_number = reg;
         state.step = 'phone';
@@ -639,7 +799,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
       }
     } else if (state.step === 'phone') {
       if (!/^\d{8}$/.test(userMessage.trim())) {
-        reply = '❌ Утасны дугаар буруу байна. 8 оронтой дугаар бичнэ үү:';
+        reply = '🤔 Утасны дугаар 8 оронтой тоо байх ёстой (жишээ: 99112233).\n\nДахин бичээд үзээрэй:';
       } else {
         state.data.phone = userMessage.trim();
         state.step = 'amount';
@@ -648,9 +808,9 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
     } else if (state.step === 'amount') {
       const amount = parseAmount(userMessage);
       if (!amount || amount < 100000) {
-        reply = '❌ Дүн буруу байна. Хамгийн багадаа 100,000₮ бичнэ үү.\n\nЖишээ: "2 сая", "2,000,000", "500 мянга":';
+        reply = '🤔 Уучлаарай, дүнг сайн ойлгосонгүй.\n\n💡 Ингэж бичиж болно:\n  • "2 сая"\n  • "500 мянга"\n  • "2,000,000"\n\n(Хамгийн бага 100,000₮)\n\nДахин бичээд үзээрэй — болих бол "буцах":';
       } else if (amount > 50000000) {
-        reply = '❌ Хамгийн их дүн 50,000,000₮ байна. Дахин бичнэ үү:';
+        reply = '😅 Манай зээлийн дээд хэмжээ 50,000,000₮ юм.\n\nЭнэ хэмжээнд багтаан дахин бичээд үзээрэй:';
       } else {
         state.data.amount = amount;
         state.step = 'purpose';
@@ -692,19 +852,46 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
 
     // ── 1. ХЭРЭГЛЭГЧ ОЛОХ (утас эсвэл регистр) ──
     if (state.step === 'identify') {
+      // 🔐 ЛАТИН РЕГИСТРИЙН ХАМГААЛАЛТ: түүхий (хөрвүүлээгүй) утга латин
+      // регистр шиг харагдвал автоматаар кирилл рүү хөрвүүлж хайхгүй —
+      // хэрэглэгчээс өөрөөс нь кириллээр бичихийг шаардана. Латин→кирилл
+      // автомат хөрвүүлэлт нь баталгаажуулалтын утгыг сулруулдаг.
+      const rawInput = userMessage.replace(/[?!.,\s]/g, '');
+      if (/^[A-Za-z]{2}\d{8}$/.test(rawInput)) {
+        reply = RESPONSES.myLoan.latinRegisterIdentify;
+      }
+      // 🆕 Дугаар шиг харагдахгүй зүйл бичвэл — API хайлт хийлгүй, "та манай
+      // харилцагч биш" гэж гомдоохгүй, эелдэгээр зөв хэлбэрийг нь заана.
+      // (Өөр сэдэв/үйлдэл хүссэн бол дээрх урсгал-солилт аль хэдийн барьсан)
+      else if (!/^\d{8}$/.test(rawInput) && !/^[А-ЯӨҮЁа-яөүё]{2}\d{8}$/.test(rawInput)) {
+        reply = '😊 Танд туслахын тулд бүртгэлтэй дугаараар тань хайх хэрэгтэй.\n\n📝 Аль нэгийг нь бичээрэй:\n  • Утасны дугаар — 8 оронтой (жишээ: 99112233)\n  • Регистрийн дугаар — кириллээр (жишээ: УБ95011234)\n\n💡 Болих бол "буцах" гэж бичээрэй.';
+      }
+      // 🔐 BRUTE-FORCE ХАМГААЛАЛТ: 10 минутад 5-аас олон хайлт хийхийг хориглоно
+      else if (!identifyAllowed(sessionId)) {
+        reply = RESPONSES.myLoan.tooManyLookups;
+        userStates.delete(sessionId);
+      }
+      else {
       const input = normalizedMessage.trim();
       const identifierType = detectIdentifierType(input);
 
       let loans;
+      let systemDown = false;
       try {
         loans = await db.findLoansByCustomerViaAPI(input);
         console.log('🌐 LoanCorp API-аас өгөгдөл татав');
       } catch (err) {
+        // Холболтын алдаа: "харилцагч биш" гэж андуурч хэлэхгүй —
+        // системийн саатал гэж үнэнээр нь хэлнэ
         console.error('❌ API алдаа:', err.message);
+        systemDown = true;
         loans = [];
       }
 
-      if (!loans || loans.length === 0) {
+      if (systemDown) {
+        reply = RESPONSES.myLoan.systemBusy;
+        userStates.delete(sessionId);
+      } else if (!loans || loans.length === 0) {
         reply = RESPONSES.myLoan.notFound;
         userStates.delete(sessionId);
       } else {
@@ -724,17 +911,59 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
           state.registerAttempts = 0;
           reply = RESPONSES.myLoan.askRegisterByPhone(customer.name);
         }
-        // ХЭРЭВ РЕГИСТРЭЭР ОЛДСОН БОЛ → шууд итгэх (регистр өөрөө л хувийн ID)
+        // 🔐 ХЭРЭВ РЕГИСТРЭЭР ОЛДСОН БОЛ → бүртгэлтэй утсаар баталгаажуулна.
+        // Өмнө нь шууд итгэдэг байсан нь бусдын регистрийг мэддэг хэн ч
+        // зээлийн бүх мэдээллийг харах цоорхой байв.
         else {
-          if (state.loans.length === 1) {
-            const loanDetail = await fetchLoanDetail(state.loans[0].loan_number);
-            state.loan = loanDetail || state.loans[0];
-            state.step = 'action';
-            reply = RESPONSES.myLoan.info(state.loan, state.customer);
+          state.step = 'verifyPhone';
+          state.phoneAttempts = 0;
+          reply = RESPONSES.myLoan.askPhoneByRegister;
+        }
+      }
+      }
+    }
+
+    // ── 1.б УТСААР БАТАЛГААЖУУЛАХ (регистрээр олдсон үед) ──
+    else if (state.step === 'verifyPhone') {
+      const inputPhone = userMessage.replace(/\D/g, '');
+      state.phoneAttempts = (state.phoneAttempts || 0) + 1;
+      const attemptsLeft = REGISTER_VERIFICATION.maxAttempts - state.phoneAttempts;
+
+      // Форматын шалгалт (8 оронтой)
+      if (!/^\d{8}$/.test(inputPhone)) {
+        if (attemptsLeft > 0) {
+          reply = RESPONSES.myLoan.invalidPhoneFormat(attemptsLeft);
+        } else {
+          reply = RESPONSES.myLoan.tooManyAttempts;
+          saveState(sessionId, { flow: 'myLoan', step: 'identify' });
+        }
+      }
+      // Бүртгэлтэй утастай таарч байгаа эсэх
+      else if (inputPhone === String(state.customer.phone || '').replace(/\D/g, '')) {
+        // ✅ Таарлаа — үргэлжлүүлэх
+        if (state.loans.length === 1) {
+          const loanDetail = await fetchLoanDetail(state.loans[0].loan_number);
+          state.loan = loanDetail || state.loans[0];
+          state.step = 'action';
+          // 📄 "Гэрээгээ авах" гэж орж ирсэн бол шууд баримтыг нь өгнө
+          if (state.pendingAction === 'documents') {
+            delete state.pendingAction;
+            reply = await deliverDocuments(sessionId, state, platform);
           } else {
-            state.step = 'select';
-            reply = RESPONSES.myLoan.loanList(state.loans, state.customer);
+            reply = RESPONSES.myLoan.info(state.loan, state.customer);
           }
+        } else {
+          state.step = 'select';
+          reply = RESPONSES.myLoan.loanList(state.loans, state.customer);
+        }
+      }
+      // Таарахгүй
+      else {
+        if (attemptsLeft > 0) {
+          reply = RESPONSES.myLoan.wrongPhone(attemptsLeft);
+        } else {
+          reply = RESPONSES.myLoan.tooManyAttempts;
+          saveState(sessionId, { flow: 'myLoan', step: 'identify' });
         }
       }
     }
@@ -775,7 +1004,13 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
           const loanDetail = await fetchLoanDetail(state.loans[0].loan_number);
           state.loan = loanDetail || state.loans[0];
           state.step = 'action';
-          reply = RESPONSES.myLoan.info(state.loan, state.customer);
+          // 📄 "Гэрээгээ авах" гэж орж ирсэн бол шууд баримтыг нь өгнө
+          if (state.pendingAction === 'documents') {
+            delete state.pendingAction;
+            reply = await deliverDocuments(sessionId, state, platform);
+          } else {
+            reply = RESPONSES.myLoan.info(state.loan, state.customer);
+          }
         } else {
           state.step = 'select';
           reply = RESPONSES.myLoan.loanList(state.loans, state.customer);
@@ -802,7 +1037,13 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
         const loanDetail = await fetchLoanDetail(state.loans[choice - 1].loan_number);
         state.loan = loanDetail || state.loans[choice - 1];
         state.step = 'action';
-        reply = RESPONSES.myLoan.info(state.loan, state.customer);
+        // 📄 "Гэрээгээ авах" гэж орж ирсэн бол шууд баримтыг нь өгнө
+        if (state.pendingAction === 'documents') {
+          delete state.pendingAction;
+          reply = await deliverDocuments(sessionId, state, platform);
+        } else {
+          reply = RESPONSES.myLoan.info(state.loan, state.customer);
+        }
       }
     }
 
@@ -849,16 +1090,28 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
         const eligibleInfo = RESPONSES.extension.eligible(state.loan);
         reply = RESPONSES.extension.askMonths(state.loan, eligibleInfo);
       }
+      // 📄 ГЭРЭЭНИЙ БАРИМТ АВАХ — зөвхөн баталгаажуулалт давсан
+      // хэрэглэгч энэ алхамд хүрдэг тул нэмэлт шалгалт шаардлагагүй
+      else if (text.match(/гэрээ|хувиар|хуваарь|баримт|contract/)) {
+        reply = await deliverDocuments(sessionId, state, platform);
+      }
+      // 🙏 "Төлчихсөн" гэж мэдэгдвэл — шинэ үлдэгдлийг нь татаж, хүн шиг хариулна
+      else if (text.match(/төлчихсөн|төлчихлөө|төллөө|төлсөн|төлөлт|шилжүүлсэн|шилжүүлчихсэн|мөнгө орсон|төлбөр орсон|шалгаад өг/)) {
+        const fresh = await fetchLoanDetail(state.loan.loan_number);
+        if (fresh) state.loan = fresh;
+        const bal = Number(state.loan.remaining_balance) || 0;
+        reply = `🙏 Баярлалаа! Хамгийн сүүлийн байдлаар шалгалаа:\n\n💳 Зээл: ${state.loan.loan_number}\n💰 Одоогийн үлдэгдэл: ${bal.toLocaleString()}₮${state.loan.next_payment_date ? '\n📅 Дараагийн төлбөр: ' + formatDate(state.loan.next_payment_date) : ''}\n\nℹ️ Төлөлт ихэвчлэн хэдэн минутын дотор бүртгэгддэг. Хэрэв шилжүүлсэн дүн тань үлдэгдэлд хараахан тусаагүй бол 1-2 цагийн дараа дахин шалгаарай, эсвэл 7711-1234 дугаарт залгаж лавлана уу 😊\n\n💡 Өөр үйлдэл: "Хаах" · "Сунгах" · "Гэрээ" · "Буцах"`;
+      }
       else if (text.match(/буцах|өөр|back/)) {
         if (state.loans && state.loans.length > 1) {
           state.step = 'select';
           reply = RESPONSES.myLoan.loanList(state.loans, state.customer);
         } else {
-          reply = '🤔 Танд зөвхөн нэг зээл байна.\n  • "Хаах"\n  • "Сунгах"';
+          reply = '🤔 Танд зөвхөн нэг зээл байна.\n  • "Хаах"\n  • "Сунгах"\n  • "Гэрээ"';
         }
       }
       else {
-        reply = '🤔 Сонголтуудаас сонгоно уу:\n  • "Хаах"\n  • "Сунгах"\n  • "Буцах"';
+        reply = '🤔 Уучлаарай, яг юу хийхийг тань сайн ойлгосонгүй 😅\n\nТа надад ингэж хэлж болно:\n  • "Хаах" — зээлээ бүрэн хаах\n  • "Сунгах" — хугацаа сунгах\n  • "Гэрээ" — гэрээ, хуваарь авах\n  • "Буцах" — гарах\n\nЭсвэл асуултаа чөлөөтэй бичээрэй — аль болох тусалъя!';
       }
     }
   }
@@ -866,9 +1119,16 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
   // ═══ ЗЭЭЛ СУНГАХ ПРОЦЕСС ═══════════════════════
   else if (state?.flow === 'extension') {
     if (state.step === 'months') {
+      // 📄 Баталгаажсан хэрэглэгч сунгалтын дундаас гэрээгээ асуувал
+      // дахин баталгаажуулалт нэхэлгүй шууд өгөөд, сунгалтыг үргэлжлүүлнэ
+      if (text.match(/гэрээ|хувиар|хуваарь|баримт/)) {
+        reply = await deliverDocuments(sessionId, state, platform);
+        reply += '\n\n🔄 Сунгалтаа үргэлжлүүлэх бол хэдэн сар сунгахаа бичээрэй (1-' + EXTENSION_RULES.maxExtensionMonths + '):';
+      }
+      else {
       const months = parseInt(userMessage);
       if (!months || months < 1 || months > EXTENSION_RULES.maxExtensionMonths) {
-        reply = `❌ 1-${EXTENSION_RULES.maxExtensionMonths} сарын хооронд тоо бичнэ үү.\n\n💡 Эсвэл "цэс" гэж бичээд буцаж болно:`;
+        reply = `🤔 Сунгах хугацаагаа 1-${EXTENSION_RULES.maxExtensionMonths} сарын хооронд тоогоор бичээрэй (жишээ: 3).\n\n💡 Болих бол "буцах" гэж бичээрэй:`;
       } else {
         const monthlyInterest = Math.round(state.loan.amount * EXTENSION_RULES.monthlyInterestRate);
         const totalInterest = monthlyInterest * months;
@@ -890,6 +1150,7 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
         };
         state.step = 'confirm';
         reply = RESPONSES.extension.confirm(state.data);
+      }
       }
     } else if (state.step === 'confirm') {
       if (text.match(/тийм|yes|зөвшөөр|ok|за/)) {
@@ -946,6 +1207,16 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
       saveState(sessionId, { flow: 'myLoan', step: 'identify' });
       reply = '🔒 Зээл хаах\n\nЭхлээд таны мэдээллийг шалгая.\nУтасны дугаар эсвэл регистрийн дугаараа бичнэ үү:';
     }
+    // 📄 Гэрээ, баримтаа алга болгосон/дахин авах хүсэлт
+    else if (topic && topic.flow === 'contract') {
+      saveState(sessionId, { flow: 'myLoan', step: 'identify', pendingAction: 'documents' });
+      reply = '📄 Гэрээ, баримт дахин авах\n\nСанаа зовох хэрэггүй — таны зээлийн гэрээ, эргэн төлөлтийн хуваарийг цахимаар дахин илгээх боломжтой! 😊\n\n🔐 Эхлээд таны мэдээллийг шалгая.\nУтасны дугаар эсвэл регистрийн дугаараа бичнэ үү:';
+    }
+    // 🙏 Төлбөрөө хийснээ мэдэгдсэн — бүртгэгдсэн эсэхийг шалгуулна
+    else if (topic && topic.flow === 'paymentCheck') {
+      saveState(sessionId, { flow: 'myLoan', step: 'identify' });
+      reply = '🙏 Төлбөрөө хийсэнд баярлалаа!\n\nБүртгэгдсэн эсэхийг хамтдаа шалгачихъя — үлдэгдэл, дараагийн төлбөрийн мэдээлэл тань шинэчлэгдсэн эсэх шууд харагдана.\n\n🔐 Утасны дугаар эсвэл регистрийн дугаараа бичээрэй:';
+    }
     else if (topic && topic.flow === 'apply') {
       saveState(sessionId, { flow: 'application', step: 'name', data: {} });
       reply = RESPONSES.application.start;
@@ -954,18 +1225,59 @@ async function processMessage(sessionId, userMessage, platform = 'web') {
     else if (topic && topic.reply) {
       reply = topic.reply(RESPONSES);
     }
-    // "Зээл" дурдсан ч ямар ч сэдэвт таараагүй → "ойлгосонгүй" гэхгүй,
-    // манайд байгаа зээлүүдийг тодорхой санал болгоно
+    // "Зээл" дурдсан ч ямар ч сэдэвт таараагүй → эхлээд AI-гаас асууна
+    // (жишээ: "зээлээ шилжүүлж болох уу?" гэх мэт нарийн асуултад
+    // бүтээгдэхүүний жагсаалт биш жинхэнэ хариулт өгнө). AI боломжгүй
+    // бол манайд байгаа зээлүүдийг тодорхой санал болгоно.
     else if (text.match(/зээл|зээ|санхүүжилт|мөнгө хэрэгтэй|мөнгө авмаар|зээлмээр|зээлэх/)) {
-      const loanName = TOPICS.findOfferTypeName(text, userMessage);
-      reply = RESPONSES.offerAvailableLoans(loanName);
+      const aiFallback = require('../services/aiFallback');
+      let aiReply = null;
+      if (aiFallback.ENABLED) {
+        try {
+          const history = await db.getHistory(sessionId, 6);
+          aiReply = await aiFallback.tryAnswer(userMessage, history);
+        } catch (e) {
+          console.error('⚠️ AI fallback:', e.message);
+        }
+      }
+      if (aiReply) {
+        reply = aiReply;
+      } else {
+        const loanName = TOPICS.findOfferTypeName(text, userMessage);
+        reply = RESPONSES.offerAvailableLoans(loanName);
+      }
+    }
+    // 📱 Урсгалгүй байхад шууд утас/регистр бичвэл — зээлээ шалгах гэж
+    // байна гэж ойлгоод myLoan урсгалд оруулна (бодит хэрэглэгчид ингэж
+    // их бичдэг). Ердийн баталгаажуулалтын шат хэвээрээ үйлчилнэ.
+    else if (/^\d{8}$/.test(userMessage.replace(/[?!.,\s-]/g, '')) ||
+             /^[А-ЯӨҮЁа-яөүё]{2}\d{8}$/.test(userMessage.replace(/[?!.,\s-]/g, '')) ||
+             /^[A-Za-z]{2}\d{8}$/.test(userMessage.replace(/[?!.,\s-]/g, ''))) {
+      saveState(sessionId, { flow: 'myLoan', step: 'identify' });
+      return await processMessage(sessionId, userMessage, platform, true);
     }
     else {
-      reply = RESPONSES.unknown;
+      // ═══ 🧠 AI FALLBACK — дүрэмд таараагүй асуултыг Claude ойлгоно ═══
+      // Түлхүүр үгт сэдвүүд хурдан+үнэгүй тул эхний шүүлт хэвээрээ;
+      // энд хүрсэн цоо шинэ асуултыг Claude мэдлэгийн сангийн хүрээнд
+      // хариулна. AI амжилтгүй бол (түлхүүр байхгүй, timeout, алдаа)
+      // хуучин "ойлгосонгүй" цэс рүү аюулгүй буцна.
+      const aiFallback = require('../services/aiFallback');
+      let aiReply = null;
+      if (aiFallback.ENABLED) {
+        try {
+          const history = await db.getHistory(sessionId, 6);
+          aiReply = await aiFallback.tryAnswer(userMessage, history);
+        } catch (e) {
+          console.error('⚠️ AI fallback:', e.message);
+        }
+      }
+
+      reply = aiReply || RESPONSES.unknown;
 
       // ═══ ОЙЛГОГДООГҮЙ МЕССЕЖ БҮРТГЭХ ═══
-      // Операторгүй системийн "чих": unknown-д унасан мессеж бүрийг
-      // хадгалж, admin dashboard-аас давтамжаар нь харна.
+      // AI хариулсан ч бүртгэнэ — олон давтагдвал topics.js-д нэмэх
+      // сэдвийн санал хэвээр (AI-аас хурдан, үнэгүй болгох боломж).
       // Fire-and-forget: бүртгэл амжилтгүй болсон ч хэрэглэгчийн
       // хариултыг саатуулахгүй (await хийхгүй, алдааг зөвхөн log-лоно).
       db.saveUnhandled(sessionId, userMessage, text, platform)

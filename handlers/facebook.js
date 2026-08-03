@@ -83,7 +83,7 @@ function pickButtons(reply) {
   if (isYesNoQuestion(reply)) return ['Тийм', 'Үгүй'];
 
   // Зээлийн дэлгэрэнгүй харсны дараа
-  if (isLoanActionPrompt(reply)) return ['Хаах', 'Сунгах', 'Буцах'];
+  if (isLoanActionPrompt(reply)) return ['Хаах', 'Сунгах', 'Гэрээ', 'Буцах'];
 
   // Үндсэн цэс эсвэл "ойлгосонгүй" үед
   if (isMenuReply(reply)) return MAIN_MENU_BUTTONS;
@@ -136,6 +136,33 @@ async function sendFBMessage(recipientId, text) {
     );
   } catch (err) {
     console.error('❌ FB илгээх алдаа:', err.response?.data || err.message);
+  }
+}
+
+// 📄 PDF файл илгээх (multipart upload — нийтэд ил URL шаардахгүй)
+// Node 18+-ийн төрөлх fetch/FormData/Blob ашиглана
+async function sendFBDocument(recipientId, buffer, filename) {
+  try {
+    const form = new FormData();
+    form.append('recipient', JSON.stringify({ id: recipientId }));
+    form.append('message', JSON.stringify({
+      attachment: { type: 'file', payload: { is_reusable: false } }
+    }));
+    form.append('filedata', new Blob([buffer], { type: 'application/pdf' }), filename);
+
+    const res = await fetch(`${FB_API}?access_token=${encodeURIComponent(FB_TOKEN)}`, {
+      method: 'POST',
+      body: form
+    });
+    if (!res.ok) {
+      const errBody = await res.text();
+      console.error('❌ FB файл илгээх алдаа:', errBody.slice(0, 300));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('❌ FB файл илгээх алдаа:', err.message);
+    return false;
   }
 }
 
@@ -348,5 +375,6 @@ module.exports = {
   setupMessengerProfile,
   // Туршилтанд хэрэгтэй бол:
   sendFBMessage,
-  sendFBMessageWithButtons
+  sendFBMessageWithButtons,
+  sendFBDocument
 };

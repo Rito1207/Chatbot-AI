@@ -22,6 +22,7 @@
     --muted: #66748A;
     --line: rgba(20,32,46,.09);
     --accent: #0E8F84;
+    --accent-2: #6C5CE7;
     --accent-ink: #085A53;
     --accent-soft: rgba(14,143,132,.14);
     --gold: #9A7418;
@@ -29,8 +30,11 @@
     --warn: #BC7420;    --warn-soft: #F8ECD9;
     --danger: #C2444B;  --danger-soft: #F9E3E4;
     --shadow: 0 1px 2px rgba(20,32,46,.05), 0 10px 30px rgba(20,32,46,.08);
+    --shadow-lift: 0 2px 6px rgba(20,32,46,.06), 0 18px 44px rgba(20,32,46,.13);
     --chart-grid: #E8ECF3;
     --glass-blur: 18px;
+    --card-edge: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,0) 40%);
+    --grad-brand: linear-gradient(135deg, var(--accent), var(--accent-2));
   }
   html[data-theme="dark"] {
     --bg: #060A14;
@@ -40,6 +44,7 @@
     --muted: #8A95AA;
     --line: rgba(255,255,255,.09);
     --accent: #3AC4B6;
+    --accent-2: #8B7CFF;
     --accent-ink: #7FE3D8;
     --accent-soft: rgba(58,196,182,.13);
     --gold: #DDB253;
@@ -47,9 +52,21 @@
     --warn: #E09A48;    --warn-soft: rgba(224,154,72,.14);
     --danger: #E5686E;  --danger-soft: rgba(229,104,110,.14);
     --shadow: 0 1px 2px rgba(0,0,0,.35), 0 14px 34px rgba(0,0,0,.45);
+    --shadow-lift: 0 2px 8px rgba(0,0,0,.4), 0 22px 54px rgba(0,0,0,.55);
     --chart-grid: #1E2940;
     --glass-blur: 22px;
+    --card-edge: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,0) 40%);
+    --grad-brand: linear-gradient(135deg, var(--accent), var(--accent-2));
   }
+
+  /* Custom scrollbar — самбарын өнгөнд уусна */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+    border-radius: 8px; border: 2.5px solid transparent; background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 55%, transparent); border: 2.5px solid transparent; background-clip: content-box; }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -77,48 +94,90 @@
     background: linear-gradient(180deg, #dbe2ef 0%, #eaeef6 55%, #f3f5fa 100%);
     transition: background 1.6s ease;
   }
+  /* Цэлмэг нартай өдөр — УБ-ын зуны тэнгэр шиг тод хөх → дулаан шаргал хаяа */
   html[data-theme="light"][data-weather="sunny"] .sb-gradient {
-    background: linear-gradient(180deg, #bfe0ff 0%, #e7f2ff 45%, #fff4dc 100%);
+    background: linear-gradient(180deg,
+      #4E9FE8 0%, #6FB4EF 22%, #9CCDF5 45%,
+      #C9E5FA 66%, #F2EFD8 88%, #FBEFC9 100%);
   }
   html[data-theme="light"][data-weather="cloudy"] .sb-gradient {
-    background: linear-gradient(180deg, #ccd5e3 0%, #dee4ee 55%, #eef1f7 100%);
+    background: linear-gradient(180deg, #A9BDD6 0%, #C6D3E4 40%, #E0E7F0 75%, #EFF2F7 100%);
   }
+  /* Цэлмэг шөнө — гүн номин бүрий, бүдэг одтой */
+  html[data-theme="light"][data-weather="night"] .sb-gradient {
+    background: linear-gradient(180deg, #1B2A4A 0%, #2C3E64 45%, #4A5580 80%, #6B6A8E 100%);
+  }
+  html[data-theme="light"][data-weather="night"] .sb-stars { display: block; opacity: .5; }
+  /* #skybox > div-ийн inset:0-ийг ID specificity-ээр давж байрлана */
+  #skybox > .sb-moon {
+    display: none;
+    position: absolute;
+    inset: 10% 12% auto auto;
+    width: 90px; height: 90px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 36%, #FFFDF4 0%, #F2ECD8 55%, #DDD5BC 100%);
+    box-shadow:
+      0 0 30px 8px rgba(255,250,225,.35),
+      0 0 90px 30px rgba(210,220,255,.18);
+  }
+  html[data-theme="light"][data-weather="night"] #skybox > .sb-moon { display: block; }
+  /* Бороотой — бараан ширүүн тэнгэр, дээрээсээ хар хөх нөмрөг */
   html[data-theme="light"][data-weather="rainy"] .sb-gradient {
-    background: linear-gradient(180deg, #77899f 0%, #97a6bb 45%, #c2ccda 100%);
+    background: linear-gradient(180deg,
+      #46586E 0%, #5C7089 28%, #7A8DA3 55%, #9BAABC 80%, #B4C0CE 100%);
   }
+  /* Цастай — мөсөн цайвар, ягаавтар туяатай өвлийн тэнгэр */
   html[data-theme="light"][data-weather="snowy"] .sb-gradient {
-    background: linear-gradient(180deg, #d7e4f0 0%, #eaf2f9 55%, #f9fbfd 100%);
+    background: linear-gradient(180deg,
+      #AFC4DC 0%, #C9D9EA 35%, #E2ECF5 65%, #F4F0F4 88%, #FDFBF9 100%);
   }
   html[data-theme="dark"] .sb-gradient {
-    background: radial-gradient(ellipse 120% 80% at 50% -10%, #0d1a33 0%, #060A14 55%, #030509 100%);
+    background:
+      radial-gradient(ellipse 90% 60% at 78% -8%, rgba(50,38,110,.55) 0%, transparent 55%),
+      radial-gradient(ellipse 70% 50% at 12% 8%, rgba(10,60,80,.5) 0%, transparent 55%),
+      radial-gradient(ellipse 120% 80% at 50% -10%, #0c1730 0%, #060A14 55%, #02040A 100%);
   }
 
   /* ── Нар (sunny) ── */
   .sb-sun { display: none; }
   html[data-theme="light"][data-weather="sunny"] .sb-sun { display: block; }
+  /* Нарны диск + давхар гэрэлт цагираг — жинхэнэ нар мэт */
   .sb-sun-glow {
-    position: absolute; top: -10%; right: 6%;
-    width: 440px; height: 440px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(255,235,180,.55) 0%, rgba(255,214,120,.26) 38%, rgba(255,214,120,0) 70%);
-    filter: blur(1px);
+    position: absolute; top: -8%; right: 5%;
+    width: 560px; height: 560px; border-radius: 50%;
+    inset: auto;
+    background: radial-gradient(circle,
+      #FFFDF2 0%, #FFF3C4 7%,
+      rgba(255,228,140,.85) 12%,
+      rgba(255,216,110,.45) 22%,
+      rgba(255,210,105,.20) 38%,
+      rgba(255,205,100,.08) 55%,
+      transparent 72%);
     animation: sunPulse 9s ease-in-out infinite alternate;
   }
   .sb-sun-rays {
-    position: absolute; top: -35%; right: -20%;
-    width: 900px; height: 900px;
+    position: absolute; top: -42%; right: -24%;
+    width: 1050px; height: 1050px;
+    inset: auto;
     background: conic-gradient(from 0deg,
-      transparent 0deg, rgba(255,238,196,.12) 6deg, transparent 14deg,
-      transparent 50deg, rgba(255,238,196,.10) 56deg, transparent 64deg,
-      transparent 100deg, rgba(255,238,196,.12) 106deg, transparent 114deg,
-      transparent 150deg, rgba(255,238,196,.10) 156deg, transparent 164deg,
-      transparent 200deg, rgba(255,238,196,.12) 206deg, transparent 214deg,
-      transparent 250deg, rgba(255,238,196,.10) 256deg, transparent 264deg,
-      transparent 300deg, rgba(255,238,196,.12) 306deg, transparent 314deg,
-      transparent 350deg, rgba(255,238,196,.10) 356deg, transparent 360deg);
-    opacity: .8;
+      transparent 0deg, rgba(255,240,190,.20) 6deg, transparent 14deg,
+      transparent 50deg, rgba(255,240,190,.16) 56deg, transparent 64deg,
+      transparent 100deg, rgba(255,240,190,.20) 106deg, transparent 114deg,
+      transparent 150deg, rgba(255,240,190,.16) 156deg, transparent 164deg,
+      transparent 200deg, rgba(255,240,190,.20) 206deg, transparent 214deg,
+      transparent 250deg, rgba(255,240,190,.16) 256deg, transparent 264deg,
+      transparent 300deg, rgba(255,240,190,.20) 306deg, transparent 314deg,
+      transparent 350deg, rgba(255,240,190,.16) 356deg, transparent 360deg);
+    opacity: .9;
     animation: rayRotate 140s linear infinite;
   }
-  @keyframes sunPulse { from { transform: scale(1); opacity: .85; } to { transform: scale(1.07); opacity: 1; } }
+  /* Агаар мандлын дулаан гэрлийн угаалт — нарны талаас дэлгэц рүү */
+  .sb-sun-wash {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 70% 55% at 85% 0%, rgba(255,235,170,.22), transparent 60%),
+      radial-gradient(ellipse 120% 40% at 50% 105%, rgba(255,240,200,.18), transparent 65%);
+  }
+  @keyframes sunPulse { from { transform: scale(1); opacity: .88; } to { transform: scale(1.06); opacity: 1; } }
   @keyframes rayRotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
   /* ── Үүл (cloudy / rainy / snowy) ── */
@@ -132,55 +191,98 @@
     filter: blur(7px);
     opacity: .5;
   }
+  /* Бороотой — доогуур нүүдэг бараан борооны үүлс */
   html[data-theme="light"][data-weather="rainy"] .cloud {
-    background: radial-gradient(ellipse at center, rgba(120,132,150,.75), rgba(120,132,150,0) 70%);
-    opacity: .6;
+    background: radial-gradient(ellipse at center, rgba(58,72,92,.85), rgba(58,72,92,0) 70%);
+    opacity: .75;
+  }
+  /* Цастай — өтгөн цасан цагаан, гэрэлтсэн үүлс */
+  html[data-theme="light"][data-weather="snowy"] .cloud {
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.98), rgba(255,255,255,0) 72%);
+    opacity: .85;
+    filter: blur(9px);
   }
   .cloud.c1 { width: 360px; height: 130px; top: 6%;  left: -12%; animation: driftCloud 100s linear infinite; }
   .cloud.c2 { width: 260px; height: 100px; top: 24%; left: 38%;  animation: driftCloud 140s linear infinite reverse; opacity: .38; }
   .cloud.c3 { width: 420px; height: 150px; top: 0%;  left: 62%;  animation: driftCloud 170s linear infinite; opacity: .32; }
   @keyframes driftCloud { from { transform: translateX(-12vw); } to { transform: translateX(120vw); } }
 
-  /* ── Бороо (rainy) ── */
-  .sb-rain { display: none; opacity: .4; }
+  /* ── Бороо (rainy) — жинхэнэ унадаг дуслууд ── */
+  .sb-rain { display: none; }
   html[data-theme="light"][data-weather="rainy"] .sb-rain { display: block; }
-  .sb-rain {
-    background-image: repeating-linear-gradient(112deg,
-      transparent 0 8px, rgba(255,255,255,.5) 8px 9px, transparent 9px 46px);
-    background-size: 4px 160px;
-    animation: rainFall .55s linear infinite;
+  .raindrop {
+    position: absolute; top: 0; left: 0;
+    width: 1.5px;
+    background: linear-gradient(180deg, transparent, rgba(235,242,250,.85));
+    border-radius: 1px;
+    animation: dropFall linear infinite;
+    will-change: transform;
   }
-  @keyframes rainFall { from { background-position: 0 0; } to { background-position: -46px 160px; } }
+  /* Дусал налуу зурвасаар унана (салхитай бороо) */
+  @keyframes dropFall {
+    from { transform: translate3d(0, -6vh, 0) rotate(11deg); }
+    to   { transform: translate3d(-9vh, 108vh, 0) rotate(11deg); }
+  }
+  /* Борооны манан — газар ойртох тусам зөөлөн бүрхэг */
+  .sb-rain::after {
+    content: ''; position: absolute; inset: auto 0 0 0; height: 30%;
+    background: linear-gradient(180deg, transparent, rgba(160,175,195,.28));
+  }
 
-  /* ── Цас (snowy) ── */
-  .sb-snow { display: none; opacity: .75; }
+  /* ── Цас (snowy) — эргэлдэн ганхаж унадаг ширхгүүд ── */
+  .sb-snow { display: none; }
   html[data-theme="light"][data-weather="snowy"] .sb-snow { display: block; }
-  .sb-snow {
-    background-image:
-      radial-gradient(2px 2px at 10% 20%, rgba(255,255,255,.95), transparent),
-      radial-gradient(2.5px 2.5px at 40% 70%, rgba(255,255,255,.9), transparent),
-      radial-gradient(2px 2px at 70% 30%, rgba(255,255,255,.95), transparent),
-      radial-gradient(2px 2px at 90% 90%, rgba(255,255,255,.85), transparent),
-      radial-gradient(2.5px 2.5px at 25% 85%, rgba(255,255,255,.9), transparent),
-      radial-gradient(2px 2px at 55% 15%, rgba(255,255,255,.95), transparent);
-    background-repeat: repeat;
-    background-size: 260px 260px;
-    animation: snowFall 14s linear infinite;
+  .snowflake {
+    position: absolute; top: 0; left: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff, rgba(255,255,255,.7));
+    box-shadow: 0 0 5px rgba(255,255,255,.85);
+    animation: flakeFall linear infinite;
+    will-change: transform;
   }
-  @keyframes snowFall { from { background-position: 0 0; } to { background-position: 60px 260px; } }
+  /* Ганхах зам: зүүн-баруун найгаж уруудна */
+  @keyframes flakeFall {
+    0%   { transform: translate3d(0, -4vh, 0); }
+    25%  { transform: translate3d(18px, 24vh, 0); }
+    50%  { transform: translate3d(-14px, 51vh, 0); }
+    75%  { transform: translate3d(16px, 77vh, 0); }
+    100% { transform: translate3d(-8px, 106vh, 0); }
+  }
 
-  /* ── Галактик (dark mode) ── */
-  .sb-nebula, .sb-stars, .sb-meteors { display: none; }
+  /* ── Галактик (dark mode) — олон давхаргат гүн ──
+     Давхаргууд: сүүн зам → нэбула → хол одод → ойр одод (параллакс)
+     → гэрэлтдэг том одод → од харвалт → вигнет */
+  .sb-nebula, .sb-stars, .sb-stars2, .sb-milkyway, .sb-bright, .sb-meteors, .sb-vignette { display: none; }
   html[data-theme="dark"] .sb-nebula,
   html[data-theme="dark"] .sb-stars,
-  html[data-theme="dark"] .sb-meteors { display: block; }
+  html[data-theme="dark"] .sb-stars2,
+  html[data-theme="dark"] .sb-milkyway,
+  html[data-theme="dark"] .sb-bright,
+  html[data-theme="dark"] .sb-meteors,
+  html[data-theme="dark"] .sb-vignette { display: block; }
+
+  /* Сүүн зам — налуу гэрэлт бүс, дагасан үүлэрхэг толбууд */
+  .sb-milkyway {
+    inset: -25% !important;
+    transform: rotate(-16deg);
+    background:
+      radial-gradient(ellipse 30% 8% at 32% 56%, rgba(190,214,255,.13), transparent 70%),
+      radial-gradient(ellipse 22% 6% at 47% 50%, rgba(160,232,220,.11), transparent 70%),
+      radial-gradient(ellipse 27% 8% at 63% 44%, rgba(206,178,255,.12), transparent 70%),
+      radial-gradient(ellipse 18% 5% at 76% 39%, rgba(255,214,235,.08), transparent 70%),
+      radial-gradient(ellipse 55% 13% at 52% 49%, rgba(148,170,235,.10), transparent 74%),
+      linear-gradient(180deg, transparent 40%, rgba(140,160,230,.05) 49%, rgba(140,160,230,.05) 53%, transparent 62%);
+    animation: mwBreathe 24s ease-in-out infinite alternate;
+  }
+  @keyframes mwBreathe { from { opacity: .8; } to { opacity: 1; } }
 
   .sb-nebula {
     background:
-      radial-gradient(ellipse 90% 55% at 12% -12%, rgba(58,196,182,.32), transparent 60%),
-      radial-gradient(ellipse 70% 60% at 105% 0%, rgba(148,92,255,.26), transparent 55%),
-      radial-gradient(ellipse 85% 70% at 45% 118%, rgba(64,110,255,.26), transparent 60%),
-      radial-gradient(ellipse 55% 50% at 88% 82%, rgba(221,178,83,.16), transparent 55%);
+      radial-gradient(ellipse 62% 44% at 16% 14%, rgba(58,196,182,.22), transparent 60%),
+      radial-gradient(ellipse 52% 56% at 86% 6%, rgba(148,92,255,.26), transparent 58%),
+      radial-gradient(ellipse 78% 62% at 48% 112%, rgba(64,110,255,.22), transparent 62%),
+      radial-gradient(ellipse 38% 32% at 92% 66%, rgba(221,120,190,.12), transparent 60%),
+      radial-gradient(ellipse 34% 28% at 6% 78%, rgba(221,178,83,.10), transparent 60%);
     animation: nebulaDrift 46s ease-in-out infinite alternate;
   }
   @keyframes nebulaDrift {
@@ -188,43 +290,108 @@
     100% { transform: scale(1.1) translate(-2.5%, 2.5%); }
   }
 
+  /* Хол одод — жижиг, нягт, аяархан */
   .sb-stars {
-    opacity: .6;
+    opacity: .55;
     background-image:
-      radial-gradient(1.4px 1.4px at 8% 15%, #fff, transparent 100%),
-      radial-gradient(1px 1px at 35% 62%, #fff, transparent 100%),
-      radial-gradient(1.6px 1.6px at 58% 18%, #fff, transparent 100%),
-      radial-gradient(1px 1px at 78% 74%, #fff, transparent 100%),
-      radial-gradient(1.2px 1.2px at 22% 86%, #fff, transparent 100%),
-      radial-gradient(1px 1px at 93% 42%, #fff, transparent 100%),
-      radial-gradient(1.4px 1.4px at 48% 48%, #fff, transparent 100%),
-      radial-gradient(1px 1px at 68% 92%, #fff, transparent 100%),
-      radial-gradient(1.3px 1.3px at 4% 46%, #fff, transparent 100%),
-      radial-gradient(1px 1px at 84% 8%, #fff, transparent 100%);
+      radial-gradient(1px 1px at 8% 15%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 35% 62%, #fff, transparent 100%),
+      radial-gradient(1.2px 1.2px at 58% 18%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 78% 74%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 22% 86%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 93% 42%, #fff, transparent 100%),
+      radial-gradient(1.1px 1.1px at 48% 48%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 68% 92%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 4% 46%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 84% 8%, #fff, transparent 100%),
+      radial-gradient(.9px .9px at 15% 33%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 55% 80%, #fff, transparent 100%),
+      radial-gradient(1px 1px at 30% 5%, #fff, transparent 100%),
+      radial-gradient(.8px .8px at 90% 90%, #fff, transparent 100%);
     background-repeat: repeat;
-    background-size: 340px 340px;
-    animation: starTwinkle 5s ease-in-out infinite alternate, starDrift 240s linear infinite;
+    background-size: 320px 320px;
+    animation: starTwinkle 5s ease-in-out infinite alternate, starDrift 260s linear infinite;
   }
-  @keyframes starTwinkle { from { opacity: .28; } to { opacity: .62; } }
-  @keyframes starDrift { from { background-position: 0 0; } to { background-position: -340px 340px; } }
+  @keyframes starTwinkle { from { opacity: .3; } to { opacity: .6; } }
+  @keyframes starDrift { from { background-position: 0 0; } to { background-position: -320px 320px; } }
 
-  /* ── Од харвалт (dark mode signature) ── */
+  /* Ойр одод — том, цөөн, өнгөт холимогтой, эсрэг чиглэлд (параллакс гүн) */
+  .sb-stars2 {
+    opacity: .8;
+    background-image:
+      radial-gradient(1.7px 1.7px at 12% 25%, #fff, transparent 100%),
+      radial-gradient(1.5px 1.5px at 66% 12%, rgba(170,225,255,.95), transparent 100%),
+      radial-gradient(1.9px 1.9px at 40% 68%, #fff, transparent 100%),
+      radial-gradient(1.4px 1.4px at 87% 52%, rgba(200,180,255,.95), transparent 100%),
+      radial-gradient(1.6px 1.6px at 25% 90%, #fff, transparent 100%),
+      radial-gradient(1.4px 1.4px at 74% 84%, rgba(160,230,215,.9), transparent 100%),
+      radial-gradient(1.8px 1.8px at 52% 38%, #fff, transparent 100%);
+    background-repeat: repeat;
+    background-size: 520px 520px;
+    animation: starTwinkle2 7s ease-in-out infinite alternate, starDrift2 340s linear infinite;
+  }
+  @keyframes starTwinkle2 { from { opacity: .5; } to { opacity: .9; } }
+  @keyframes starDrift2 { from { background-position: 0 0; } to { background-position: 520px 260px; } }
+
+  /* Гэрэлтдэг том одод — цацрагтай, амьсгалдаг */
+  .bstar {
+    position: absolute; width: 3px; height: 3px; border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      0 0 5px 1px rgba(255,255,255,.9),
+      0 0 16px 4px rgba(170,200,255,.35);
+    animation: bTwinkle 4.5s ease-in-out infinite;
+  }
+  /* Дөрвөн цацраг */
+  .bstar::before, .bstar::after {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.8), transparent);
+  }
+  .bstar::before { width: 26px; height: 1px; transform: translate(-50%, -50%); }
+  .bstar::after  { width: 1px; height: 26px; transform: translate(-50%, -50%);
+    background: linear-gradient(180deg, transparent, rgba(255,255,255,.8), transparent); }
+  .bstar.s1 { top: 14%; left: 22%; animation-delay: 0s; }
+  .bstar.s2 { top: 8%;  left: 71%; animation-delay: 1.3s; transform: scale(.8);
+    box-shadow: 0 0 5px 1px rgba(180,235,225,.9), 0 0 16px 4px rgba(58,196,182,.4); }
+  .bstar.s3 { top: 38%; left: 88%; animation-delay: 2.4s; transform: scale(.7); }
+  .bstar.s4 { top: 62%; left: 9%;  animation-delay: 3.1s; transform: scale(.9);
+    box-shadow: 0 0 5px 1px rgba(215,200,255,.9), 0 0 16px 4px rgba(148,92,255,.4); }
+  .bstar.s5 { top: 78%; left: 58%; animation-delay: 1.9s; transform: scale(.65); }
+  .bstar.s6 { top: 27%; left: 45%; animation-delay: 3.8s; transform: scale(.75); }
+  @keyframes bTwinkle {
+    0%, 100% { opacity: .55; }
+    50% { opacity: 1; }
+  }
+
+  /* ── Од харвалт — гэрэлт толгойтой, урт сүүлтэй ── */
   .meteor {
     position: absolute; top: 0; left: 0;
-    width: 140px; height: 2px;
-    background: linear-gradient(90deg, #fff, rgba(255,255,255,.6) 12%, transparent);
+    width: 190px; height: 2px;
+    background: linear-gradient(90deg, #fff, rgba(190,215,255,.5) 35%, transparent 85%);
     border-radius: 2px;
     opacity: 0;
-    filter: drop-shadow(0 0 3px rgba(255,255,255,.7));
+    filter: drop-shadow(0 0 4px rgba(190,215,255,.85));
+  }
+  .meteor::after {
+    content: ''; position: absolute; left: -2px; top: -1.5px;
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 9px 2px rgba(255,255,255,.95);
   }
   .meteor.m1 { top: 10%; left: 62%; animation: shoot 8s linear infinite; animation-delay: .5s; }
-  .meteor.m2 { top: 32%; left: 24%; animation: shoot 10s linear infinite; animation-delay: 4s; }
-  .meteor.m3 { top: 4%;  left: 82%; animation: shoot 13s linear infinite; animation-delay: 7.5s; }
+  .meteor.m2 { top: 32%; left: 24%; animation: shoot 11s linear infinite; animation-delay: 4s; }
+  .meteor.m3 { top: 4%;  left: 82%; animation: shoot 14s linear infinite; animation-delay: 7.5s; }
+  .meteor.m4 { top: 55%; left: 74%; animation: shoot 17s linear infinite; animation-delay: 11s; }
   @keyframes shoot {
     0%   { transform: translate(0, 0) rotate(35deg); opacity: 0; }
     2%   { opacity: 1; }
-    16%  { transform: translate(-360px, 250px) rotate(35deg); opacity: 0; }
+    16%  { transform: translate(-420px, 294px) rotate(35deg); opacity: 0; }
     100% { opacity: 0; }
+  }
+
+  /* Вигнет — захаараа гүн харанхуйлж дэлгэцийг төвлөрүүлнэ */
+  .sb-vignette {
+    background: radial-gradient(ellipse 105% 90% at 50% 42%, transparent 55%, rgba(0,0,6,.42) 100%);
   }
 
   ::selection { background: var(--accent); color: #fff; }
@@ -245,18 +412,38 @@
     padding: 24px;
   }
   #lock.hidden { display: none; }
+  /* Түгжээний ард налархай градиент туяа */
+  #lock::before {
+    content: ''; position: absolute;
+    width: 560px; height: 560px; border-radius: 50%;
+    background: radial-gradient(circle,
+      color-mix(in srgb, var(--accent) 20%, transparent) 0%,
+      color-mix(in srgb, var(--accent-2) 10%, transparent) 45%,
+      transparent 70%);
+    filter: blur(30px);
+    animation: lockGlow 7s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  @keyframes lockGlow { from { transform: scale(.92); opacity: .7; } to { transform: scale(1.06); opacity: 1; } }
   .lock-card {
+    position: relative;
     width: 100%; max-width: 400px;
     background: var(--surface);
     backdrop-filter: blur(var(--glass-blur));
     -webkit-backdrop-filter: blur(var(--glass-blur));
     border: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: 22px;
     padding: 40px 36px 34px;
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow-lift);
     text-align: center;
     animation: lockIn .45s cubic-bezier(.22,1,.36,1) backwards;
+    overflow: hidden;
   }
+  .lock-card::before {
+    content: ''; position: absolute; inset: 0 0 auto 0; height: 40%;
+    background: var(--card-edge); pointer-events: none;
+  }
+  .lock-card > * { position: relative; }
   @keyframes lockIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
   .lock-pulse { width: 150px; height: 36px; margin: 0 auto 18px; display: block; }
   .lock-eyebrow {
@@ -302,8 +489,19 @@
   .topbar {
     position: sticky; top: 0; z-index: 50;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--line);
+  }
+  /* Доод ирмэгийн градиент шугам — брэндийн нарийн мөр */
+  .topbar::after {
+    content: ''; display: block; height: 2px;
+    background: linear-gradient(90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 55%, transparent) 30%,
+      color-mix(in srgb, var(--accent-2) 45%, transparent) 70%,
+      transparent 100%);
+    opacity: .5;
   }
   .topbar-in {
     max-width: 1280px; margin: 0 auto;
@@ -373,10 +571,21 @@
   .section-eyebrow {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px; letter-spacing: .2em; text-transform: uppercase;
-    color: var(--muted); margin: 34px 0 14px;
+    color: var(--muted); margin: 38px 0 16px;
     display: flex; align-items: center; gap: 12px;
   }
-  .section-eyebrow::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  /* Градиент очир тэмдэг — хэсэг бүрийн эхэнд */
+  .section-eyebrow::before {
+    content: ''; width: 8px; height: 8px; flex-shrink: 0;
+    background: var(--grad-brand);
+    transform: rotate(45deg);
+    border-radius: 2px;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .section-eyebrow::after {
+    content: ''; flex: 1; height: 1px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, var(--line)), var(--line) 40%);
+  }
   .section-eyebrow:first-child { margin-top: 0; }
 
   /* ── KPI картууд ── */
@@ -386,56 +595,104 @@
     gap: 14px;
   }
   .stat-card {
+    position: relative;
     background: var(--surface);
     backdrop-filter: blur(var(--glass-blur));
     -webkit-backdrop-filter: blur(var(--glass-blur));
     border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 20px;
+    border-radius: 18px;
+    padding: 18px 20px 20px;
     box-shadow: var(--shadow);
-    transition: transform .18s ease, border-color .18s ease;
+    overflow: hidden;
+    transition: transform .22s cubic-bezier(.22,1,.36,1), border-color .22s, box-shadow .22s;
     animation: rise .5s ease backwards;
   }
-  .stat-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
-  .stat-card:nth-child(1) { animation-delay: .03s; }
-  .stat-card:nth-child(2) { animation-delay: .07s; }
-  .stat-card:nth-child(3) { animation-delay: .11s; }
-  .stat-card:nth-child(4) { animation-delay: .15s; }
-  .stat-card:nth-child(5) { animation-delay: .19s; }
-  .stat-card:nth-child(6) { animation-delay: .23s; }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-  .stat-label {
-    font-size: 12.5px; font-weight: 500; color: var(--muted);
-    display: flex; justify-content: space-between; align-items: center;
+  /* Дээд ирмэгийн гэрэлт зурвас — шилний тусгал мэт */
+  .stat-card::before {
+    content: ''; position: absolute; inset: 0 0 auto 0; height: 42%;
+    background: var(--card-edge);
+    pointer-events: none;
   }
-  .stat-ico { font-size: 16px; opacity: .85; }
+  /* Картын хувийн өнгөт glow — hover үед л мэдрэгдэнэ */
+  .stat-card::after {
+    content: ''; position: absolute;
+    top: -55%; right: -25%; width: 75%; height: 130%;
+    background: radial-gradient(circle, var(--tile-a, var(--accent)) 0%, transparent 65%);
+    opacity: 0; filter: blur(28px);
+    transition: opacity .3s ease;
+    pointer-events: none;
+  }
+  .stat-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--tile-a, var(--accent)) 45%, var(--line)); box-shadow: var(--shadow-lift); }
+  .stat-card:hover::after { opacity: .14; }
+  /* Карт бүрийн хувийн өнгө */
+  .stat-card:nth-child(1) { --tile-a: #3AC4B6; --tile-b: #2A8FDD; animation-delay: .03s; }
+  .stat-card:nth-child(2) { --tile-a: #6C8CFF; --tile-b: #8B7CFF; animation-delay: .07s; }
+  .stat-card:nth-child(3) { --tile-a: #E3B04E; --tile-b: #DD8A2A; animation-delay: .11s; }
+  .stat-card:nth-child(4) { --tile-a: #F0716F; --tile-b: #D5477B; animation-delay: .15s; }
+  .stat-card:nth-child(5) { --tile-a: #9B6CFF; --tile-b: #6C5CE7; animation-delay: .19s; }
+  .stat-card:nth-child(6) { --tile-a: #4CC38A; --tile-b: #2E9F8A; animation-delay: .23s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+  .stat-top { display: flex; align-items: center; gap: 10px; position: relative; }
+  .stat-ico-tile {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--tile-a, var(--accent)) 22%, transparent),
+      color-mix(in srgb, var(--tile-b, var(--accent-2)) 16%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-a, var(--accent)) 28%, transparent);
+  }
+  .stat-label {
+    font-size: 12.5px; font-weight: 600; color: var(--muted);
+    letter-spacing: .01em;
+  }
   .stat-value {
     font-family: 'Unbounded', sans-serif;
-    font-size: 26px; font-weight: 600; letter-spacing: -.02em;
-    margin: 10px 0 6px;
+    font-size: 30px; font-weight: 700; letter-spacing: -.025em;
+    margin: 12px 0 5px;
     font-variant-numeric: tabular-nums;
+    position: relative;
   }
   .stat-value.v-danger { color: var(--danger); }
   .stat-sub {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px; color: var(--muted); letter-spacing: .02em;
+    position: relative;
   }
 
   /* ── Панелууд ── */
   .grid-2 { display: grid; grid-template-columns: 1.7fr 1fr; gap: 14px; }
   @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
   .panel {
+    position: relative;
     background: var(--surface);
     backdrop-filter: blur(var(--glass-blur));
     -webkit-backdrop-filter: blur(var(--glass-blur));
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 18px;
     padding: 22px;
     box-shadow: var(--shadow);
     margin-bottom: 14px;
+    overflow: hidden;
+    transition: border-color .25s, box-shadow .25s;
   }
-  .panel h3 { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; }
-  .panel-sub { font-size: 12.5px; color: var(--muted); margin: 3px 0 16px; }
+  .panel::before {
+    content: ''; position: absolute; inset: 0 0 auto 0; height: 34%;
+    background: var(--card-edge);
+    pointer-events: none;
+  }
+  .panel:hover { border-color: color-mix(in srgb, var(--accent) 22%, var(--line)); }
+  .panel > * { position: relative; }
+  .panel h3 {
+    font-size: 15.5px; font-weight: 700; letter-spacing: -.01em;
+    display: flex; align-items: center; gap: 9px;
+  }
+  /* Гарчгийн өмнөх градиент баганан тэмдэг */
+  .panel h3::before {
+    content: ''; width: 3.5px; height: 16px; border-radius: 3px;
+    background: var(--grad-brand); flex-shrink: 0;
+  }
+  .panel-sub { font-size: 12.5px; color: var(--muted); margin: 4px 0 16px; padding-left: 12.5px; }
   .chart-box { height: 260px; }
   .donut-box { height: 240px; display: flex; align-items: center; justify-content: center; }
 
@@ -474,8 +731,18 @@
     transition: background .15s, color .15s;
     user-select: none;
   }
+  .tab { position: relative; transition: background .2s, color .2s; }
   .tab:hover { color: var(--ink); }
-  .tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tab.active {
+    background: var(--surface); color: var(--ink);
+    box-shadow: 0 1px 4px rgba(0,0,0,.1);
+  }
+  /* Идэвхтэй табын доод градиент зураас */
+  .tab.active::after {
+    content: ''; position: absolute; left: 22%; right: 22%; bottom: 3px;
+    height: 2px; border-radius: 2px;
+    background: var(--grad-brand);
+  }
   .tab-badge {
     display: none;
     font-family: 'JetBrains Mono', monospace;
@@ -489,21 +756,31 @@
   .feed { display: flex; flex-direction: column; }
   .feed-item {
     display: flex; align-items: center; gap: 13px;
-    padding: 13px 8px;
+    padding: 13px 10px;
     border-bottom: 1px solid var(--line);
-    transition: background .12s;
-    border-radius: 10px;
+    transition: background .15s, transform .15s, padding-left .15s;
+    border-radius: 12px;
   }
-  .feed-item:hover { background: var(--surface-2); }
+  .feed-item:hover { background: var(--surface-2); padding-left: 14px; }
   .feed-item:last-child { border-bottom: none; }
   .feed-avatar {
     width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
-    background: var(--accent-soft); color: var(--accent-ink);
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      color-mix(in srgb, var(--accent-2) 16%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+    color: var(--accent-ink);
     display: flex; align-items: center; justify-content: center;
     font-family: 'JetBrains Mono', monospace;
     font-size: 13px; font-weight: 600;
   }
-  .feed-avatar.unh { background: var(--warn-soft); color: var(--warn); }
+  .feed-avatar.unh {
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--warn) 24%, transparent),
+      color-mix(in srgb, var(--danger) 14%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 30%, transparent);
+    color: var(--warn);
+  }
   .feed-main { flex: 1; min-width: 0; }
   .feed-name {
     font-weight: 600; font-size: 14px;
@@ -535,12 +812,17 @@
   .btn-resolve {
     font-family: 'Golos Text', sans-serif;
     border: 1px solid var(--line); background: var(--surface);
-    color: var(--ok); border-radius: 9px;
-    padding: 7px 13px; font-size: 12.5px; font-weight: 600;
+    color: var(--ok); border-radius: 10px;
+    padding: 7px 14px; font-size: 12.5px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
-    transition: background .15s, border-color .15s;
+    transition: background .18s, border-color .18s, transform .12s, box-shadow .18s;
   }
-  .btn-resolve:hover { background: var(--ok-soft); border-color: var(--ok); }
+  .btn-resolve:hover {
+    background: var(--ok-soft); border-color: var(--ok);
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--ok) 22%, transparent);
+  }
+  .btn-resolve:active { transform: scale(.96); }
 
   /* ── Тайлан ── */
   .report-grid {
@@ -555,20 +837,26 @@
     backdrop-filter: blur(var(--glass-blur));
     -webkit-backdrop-filter: blur(var(--glass-blur));
     border: 1px solid transparent;
-    border-radius: 13px;
+    border-radius: 14px;
     cursor: pointer;
-    transition: border-color .15s, background .15s, transform .12s;
+    transition: border-color .18s, background .18s, transform .15s, box-shadow .18s;
   }
   .report-card:hover {
-    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: var(--surface);
-    transform: translateY(-1px);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 12%, transparent);
   }
   .r-ico {
-    width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
-    background: var(--surface); border: 1px solid var(--line);
+    width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+    background: linear-gradient(135deg,
+      color-mix(in srgb, var(--accent) 14%, var(--surface)),
+      color-mix(in srgb, var(--accent-2) 10%, var(--surface)));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
     display: flex; align-items: center; justify-content: center; font-size: 17px;
+    transition: transform .18s;
   }
+  .report-card:hover .r-ico { transform: scale(1.07) rotate(-3deg); }
   .r-main { flex: 1; min-width: 0; }
   .r-title { font-size: 13.5px; font-weight: 600; }
   .r-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
@@ -576,8 +864,9 @@
     font-family: 'JetBrains Mono', monospace;
     font-size: 10.5px; color: var(--muted); letter-spacing: .06em;
     flex-shrink: 0;
+    transition: color .18s, transform .18s;
   }
-  .report-card:hover .r-dl { color: var(--accent); }
+  .report-card:hover .r-dl { color: var(--accent); transform: translateY(2px); }
   .tag {
     font-size: 10px; font-weight: 700; padding: 2px 7px;
     border-radius: 20px; margin-left: 6px; vertical-align: 1px;
@@ -593,10 +882,11 @@
 
   /* ── Бусад ── */
   .updated {
-    text-align: center; margin-top: 28px;
+    text-align: center; margin-top: 30px;
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px; color: var(--muted); letter-spacing: .04em;
   }
+  .updated:not(:empty)::before { content: '◈ '; color: var(--accent); }
   .loading {
     display: flex; align-items: center; justify-content: center; gap: 12px;
     padding: 48px; color: var(--muted); font-size: 14px;
@@ -644,12 +934,24 @@
 <!-- ═══ АРХАД: цаг агаар (light) / галактик (dark) ═══ -->
 <div id="skybox" aria-hidden="true">
   <div class="sb-gradient"></div>
+  <div class="sb-milkyway"></div>
   <div class="sb-nebula"></div>
   <div class="sb-stars"></div>
+  <div class="sb-stars2"></div>
+  <div class="sb-bright">
+    <span class="bstar s1"></span>
+    <span class="bstar s2"></span>
+    <span class="bstar s3"></span>
+    <span class="bstar s4"></span>
+    <span class="bstar s5"></span>
+    <span class="bstar s6"></span>
+  </div>
   <div class="sb-sun">
+    <div class="sb-sun-wash"></div>
     <div class="sb-sun-rays"></div>
     <div class="sb-sun-glow"></div>
   </div>
+  <div class="sb-moon"></div>
   <div class="sb-clouds">
     <span class="cloud c1"></span>
     <span class="cloud c2"></span>
@@ -661,7 +963,9 @@
     <span class="meteor m1"></span>
     <span class="meteor m2"></span>
     <span class="meteor m3"></span>
+    <span class="meteor m4"></span>
   </div>
+  <div class="sb-vignette"></div>
 </div>
 
 <!-- ═══ ТҮГЖЭЭНИЙ ДЭЛГЭЦ ═══ -->
@@ -866,7 +1170,10 @@ function getCoords() {
 function weatherCategory(code, isDay) {
   if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snowy';
   if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(code)) return 'rainy';
-  if ((code === 0 || code === 1) && isDay) return 'sunny';
+  // 0=цэлмэг, 1=голдуу цэлмэг, 2=хагас үүлэрхэг — нар харагдаж байгаа
+  // бүх нөхцөлийг sunny гэж үзнэ (өмнө нь 2-ыг cloudy гэж ангилдаг
+  // байсан тул УБ-д нартай байхад ч саарал дэвсгэр гардаг байв)
+  if ([0, 1, 2].includes(code)) return isDay ? 'sunny' : 'night';
   return 'cloudy';
 }
 
@@ -886,7 +1193,63 @@ async function fetchWeather() {
   return data;
 }
 
+// 🧪 Туршилтын горим: хаягийн мөрөнд ?weather=rainy гэж нэмбэл
+// бодит цаг агаарыг үл харгалзан тухайн төлөвийг харуулна.
+// Зөв утгууд: sunny, cloudy, rainy, snowy, night
+const FORCED_WEATHER = (() => {
+  const w = new URLSearchParams(location.search).get('weather');
+  return ['sunny', 'cloudy', 'rainy', 'snowy', 'night'].includes(w) ? w : null;
+})();
+
+// ═══════════════════════════════════════════════
+// 🌧❄ Дусал, ширхэг үүсгэгч — тус бүр өөрийн хурд,
+// байрлал, гүнтэй тул жинхэнэ хур тунадас шиг харагдана.
+// Нэг л удаа үүсдэг; аль давхарга харагдахыг CSS (data-weather)
+// шийддэг тул цаг агаар солигдоход дахин үүсгэх шаардлагагүй.
+// ═══════════════════════════════════════════════
+(function buildPrecipitation() {
+  const rain = document.querySelector('.sb-rain');
+  const snow = document.querySelector('.sb-snow');
+  if (!rain || !snow) return;
+
+  // 36 дусал: гуравны нэг нь "холын" (нарийн, бүдэг, удаан)
+  for (let i = 0; i < 36; i++) {
+    const d = document.createElement('span');
+    d.className = 'raindrop';
+    const far = i % 3 === 0;
+    const dur = far ? 1.1 + Math.random() * .5 : .65 + Math.random() * .45;
+    d.style.left = (Math.random() * 106 - 3) + '%';
+    d.style.height = (far ? 10 + Math.random() * 5 : 16 + Math.random() * 12) + 'px';
+    d.style.opacity = far ? .3 + Math.random() * .15 : .55 + Math.random() * .3;
+    d.style.animationDuration = dur + 's';
+    d.style.animationDelay = (-Math.random() * dur) + 's';
+    if (far) d.style.width = '1px';
+    rain.appendChild(d);
+  }
+
+  // 28 цасан ширхэг: янз бүрийн хэмжээ, холынх нь blur-тэй
+  for (let i = 0; i < 28; i++) {
+    const f = document.createElement('span');
+    f.className = 'snowflake';
+    const far = i % 3 === 0;
+    const size = far ? 2.5 + Math.random() * 2 : 4 + Math.random() * 3.5;
+    const dur = far ? 11 + Math.random() * 6 : 7 + Math.random() * 5;
+    f.style.left = (Math.random() * 104 - 2) + '%';
+    f.style.width = size + 'px';
+    f.style.height = size + 'px';
+    f.style.opacity = far ? .45 + Math.random() * .2 : .7 + Math.random() * .3;
+    f.style.animationDuration = dur + 's';
+    f.style.animationDelay = (-Math.random() * dur) + 's';
+    if (far) f.style.filter = 'blur(1px)';
+    snow.appendChild(f);
+  }
+})();
+
 async function applyWeather() {
+  if (FORCED_WEATHER) {
+    document.documentElement.dataset.weather = FORCED_WEATHER;
+    return;
+  }
   try {
     const w = await fetchWeather();
     document.documentElement.dataset.weather = weatherCategory(w.code, w.isDay);
@@ -1069,6 +1432,25 @@ async function loadAll() {
 // ═══════════════════════════════════════════════
 // ХАРУУЛАХ ФУНКЦУУД
 // ═══════════════════════════════════════════════
+// Тоог 0-ээс жинхэнэ утга руу зөөлөн гүйлгэх (ease-out)
+function countUp(el, target) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || target === 0) {
+    el.textContent = fmt(target);
+    return;
+  }
+  const dur = 750;
+  const t0 = performance.now();
+  function frame(t) {
+    const p = Math.min(1, (t - t0) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmt(Math.round(target * eased));
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  // Fallback: таб ард байх үед rAF зогсдог тул эцсийн утгыг баталгаажуулна
+  setTimeout(() => { el.textContent = fmt(target); }, dur + 150);
+}
+
 function renderStats(s) {
   if (!s) return;
   const cards = [
@@ -1081,11 +1463,17 @@ function renderStats(s) {
   ];
   document.getElementById('stats').innerHTML = cards.map(c => `
     <div class="stat-card">
-      <div class="stat-label">${c.label} <span class="stat-ico">${c.ico}</span></div>
-      <div class="stat-value ${c.danger && c.val > 0 ? 'v-danger' : ''}">${fmt(c.val)}</div>
+      <div class="stat-top">
+        <span class="stat-ico-tile">${c.ico}</span>
+        <span class="stat-label">${c.label}</span>
+      </div>
+      <div class="stat-value ${c.danger && c.val > 0 ? 'v-danger' : ''}" data-target="${c.val || 0}">0</div>
       <div class="stat-sub">${c.sub}</div>
     </div>
   `).join('');
+  document.querySelectorAll('#stats .stat-value').forEach(el => {
+    countUp(el, Number(el.dataset.target) || 0);
+  });
 }
 
 function renderActivityChart(daily) {
@@ -1099,18 +1487,25 @@ function renderActivityChart(daily) {
   const grid = cssVar('--chart-grid'), muted = cssVar('--muted');
   const ctx = document.getElementById('activityChart');
   if (activityChart) activityChart.destroy();
+
+  // Гол шугамын доор градиент дэвсгэр (дээрээс доош бүдгэрнэ)
+  const g = ctx.getContext('2d').createLinearGradient(0, 0, 0, 260);
+  g.addColorStop(0, accent + '3A');
+  g.addColorStop(1, accent + '00');
+
   activityChart = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
       datasets: [
-        { label: 'Хүсэлт', data: daily.map(d => d.applications), borderColor: accent, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: accent },
-        { label: 'Сунгалт', data: daily.map(d => d.extensions), borderColor: gold, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: gold },
-        { label: 'Хаалт', data: daily.map(d => d.closures), borderColor: ok, backgroundColor: 'transparent', tension: .4, borderWidth: 2.5, pointRadius: 3, pointBackgroundColor: ok }
+        { label: 'Хүсэлт', data: daily.map(d => d.applications), borderColor: accent, backgroundColor: g, fill: true, tension: .42, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointBackgroundColor: accent },
+        { label: 'Сунгалт', data: daily.map(d => d.extensions), borderColor: gold, backgroundColor: 'transparent', tension: .42, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointBackgroundColor: gold },
+        { label: 'Хаалт', data: daily.map(d => d.closures), borderColor: ok, backgroundColor: 'transparent', tension: .42, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointBackgroundColor: ok }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 16, color: muted, font: { family: "'Golos Text'", size: 12 } } } },
       scales: {
         y: { beginAtZero: true, ticks: { precision: 0, color: muted, font: { family: "'JetBrains Mono'", size: 11 } }, grid: { color: grid } },
@@ -1159,11 +1554,12 @@ function renderPlatformChart(platforms) {
       datasets: [{
         data: platforms.map(p => p.count),
         backgroundColor: [accent, gold, ok, warn],
-        borderWidth: 0, hoverOffset: 8
+        borderWidth: 0, hoverOffset: 10,
+        borderRadius: 10, spacing: 3
       }]
     },
     options: {
-      responsive: true, maintainAspectRatio: false, cutout: '68%',
+      responsive: true, maintainAspectRatio: false, cutout: '72%',
       plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16, color: muted, font: { family: "'Golos Text'", size: 13 } } } }
     }
   });

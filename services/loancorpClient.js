@@ -176,6 +176,30 @@ function iterateAllOverdueLoans() {
 }
 
 // ═══════════════════════════════════════════════
+// 📄 ЗЭЭЛИЙН БАРИМТУУД (гэрээ, эргэн төлөлтийн хуваарь)
+// ═══════════════════════════════════════════════
+async function getLoanDocuments(loanNumber) {
+  try {
+    const response = await client.get(
+      `/api/loans/${encodeURIComponent(loanNumber)}/documents`
+    );
+    return response.data.documents || [];
+  } catch (err) {
+    console.error('LoanCorp API алдаа (documents):', err.message);
+    return [];
+  }
+}
+
+// PDF-ийг Buffer болгож татна (FB attachment upload-д хэрэгтэй)
+async function downloadLoanDocument(loanNumber, type) {
+  const response = await client.get(
+    `/api/loans/${encodeURIComponent(loanNumber)}/documents/${encodeURIComponent(type)}`,
+    { responseType: 'arraybuffer', timeout: 30000 }
+  );
+  return Buffer.from(response.data);
+}
+
+// ═══════════════════════════════════════════════
 // 🔄 SYNC — Баталгаажсан транзакцуудыг татах
 // ═══════════════════════════════════════════════
 // type: 'extension' | 'closure' | 'application'
@@ -215,5 +239,7 @@ module.exports = {
   getApprovedTransactions,
   iterateAllActiveLoans,
   iterateAllOverdueLoans,
+  getLoanDocuments,
+  downloadLoanDocument,
   healthCheck
 };

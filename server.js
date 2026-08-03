@@ -401,6 +401,36 @@ app.patch('/api/unhandled/resolve', requireAdminKey, async (req, res) => {
 });
 
 // ═══════════════════════════════════════════════
+// 📄 ГЭРЭЭНИЙ БАРИМТ ТАТАХ (web хэрэглэгчид)
+// ═══════════════════════════════════════════════
+// Chat flow-ийн баталгаажуулалт давсан хэрэглэгчид 10 минутын
+// хугацаатай signed холбоос очдог — token нь эрхийн нотолгоо тул
+// admin key шаардлагагүй. LoanCorp-оос urssgаж дамжуулна.
+const docTokens = require('./services/docTokens');
+
+app.get('/api/documents/:token', async (req, res) => {
+  const doc = docTokens.verifyDocToken(req.params.token);
+  if (!doc) {
+    return res.status(403).json({
+      error: 'Холбоос хүчингүй эсвэл хугацаа нь дууссан',
+      message: 'Chatbot дээрээс "Гэрээ" гэж дахин бичээд шинэ холбоос авна уу.'
+    });
+  }
+  try {
+    const loancorp = require('./services/loancorpClient');
+    const buffer = await loancorp.downloadLoanDocument(doc.loanNumber, doc.type);
+    const names = { contract: 'Зээлийн_гэрээ', schedule: 'Эргэн_төлөлтийн_хуваарь' };
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition',
+      `attachment; filename="${encodeURIComponent(`${doc.loanNumber}_${names[doc.type] || doc.type}.pdf`)}"`);
+    res.send(buffer);
+  } catch (err) {
+    console.error('❌ Баримт татах алдаа:', err.message);
+    res.status(502).json({ error: 'Баримтыг татаж чадсангүй. Дахин оролдоно уу.' });
+  }
+});
+
+// ═══════════════════════════════════════════════
 // HEALTH CHECK (Render.com-д шаардлагатай)
 // ═══════════════════════════════════════════════
 app.get('/health', (req, res) => {
@@ -430,7 +460,9 @@ app.use((err, req, res, next) => {
 // ═══════════════════════════════════════════════
 let syncInterval = null;
 
-const server = app.listen(PORT, async () => {
+// exclusive: true — Windows дээр өөр процесс портыг эзэлсэн байхад
+// чимээгүй "амжилттай" bind болдог алдаанаас сэргийлнэ (SO_EXCLUSIVEADDRUSE)
+const server = app.listen({ port: PORT, exclusive: true }, async () => {
   console.log('\n╔════════════════════════════════════════════╗');
   console.log('║      🤖 Chatbot AI Server                  ║');
   console.log('╠════════════════════════════════════════════╣');
@@ -460,6 +492,18 @@ const server = app.listen(PORT, async () => {
   } else {
     console.log('ℹ️  Sync идэвхгүй (USE_REAL_API=true болгож идэвхжүүлнэ)');
   }
+});
+
+// Порт эзлэгдсэн үед тодорхой алдаа хэвлээд гарна
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`\n❌ Порт ${PORT} өөр процесс эзэлж байна!`);
+    console.error(`   Шалгах:   netstat -ano | findstr :${PORT}`);
+    console.error(`   Унтраах:  taskkill /PID <дугаар> /F\n`);
+  } else {
+    console.error('❌ Сервер асаахад алдаа:', err.message);
+  }
+  process.exit(1);
 });
 
 // ═══════════════════════════════════════════════
