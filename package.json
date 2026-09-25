@@ -7,12 +7,27 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "setup-fb": "node -e \"require('dotenv').config(); require('./handlers/facebook').setupMessengerProfile()\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test/conversation.test.js && node test/learning.test.js && node test/loancorp.test.js && node test/realworld.test.js && node test/tenant.test.js && node test/connector.test.js && node test/humanlike.test.js && node test/vision.test.js && node test/complaints.test.js && node test/intelligence.test.js",
+    "test:learning": "node test/learning.test.js",
+    "test:loancorp": "node test/loancorp.test.js",
+    "test:realworld": "node test/realworld.test.js",
+    "test:tenant": "node test/tenant.test.js",
+    "test:connector": "node test/connector.test.js",
+    "test:humanlike": "node test/humanlike.test.js",
+    "test:vision": "node test/vision.test.js",
+    "test:complaints": "node test/complaints.test.js",
+    "test:intelligence": "node test/intelligence.test.js",
+    "build:lexicon": "node knowledge/lexicon/build.js"
   },
   "engines": {
     "node": ">=18.0.0"
   },
-  "keywords": ["chatbot", "loan", "facebook-messenger", "mongolian"],
+  "keywords": [
+    "chatbot",
+    "loan",
+    "facebook-messenger",
+    "mongolian"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
@@ -24,6 +39,7 @@
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
-    "pg": "^8.21.0"
+    "pg": "^8.21.0",
+    "tesseract.js": "^7.0.0"
   }
 }

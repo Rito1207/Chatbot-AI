@@ -326,8 +326,17 @@
   <div id="msgs"></div>
 
   <div id="inp">
+    <button onclick="document.getElementById('imgpick').click()" title="Зураг илгээх"
+            style="background:none;border:none;font-size:18px;cursor:pointer;padding:0 4px">📷</button>
+    <input type="file" id="imgpick" accept="image/*" style="display:none"
+           onchange="attachImage(this.files[0]); this.value='';">
     <input id="txt" placeholder="Мессеж бичнэ үү..." onkeydown="if(event.key==='Enter')send()">
     <button onclick="send()" title="Илгээх">➤</button>
+  </div>
+  <div id="imgpreview" style="display:none;padding:6px 12px;font-size:12px;color:#666;
+       border-top:1px solid #eee;background:#fafafa">
+    📷 <span id="imgname"></span>
+    <a href="#" onclick="clearImage();return false" style="margin-left:8px;color:#c0392b">✕ устгах</a>
   </div>
 </div>
 
@@ -445,26 +454,83 @@ function addQuick(buttons) {
     const b = document.createElement('button');
     b.className = 'qbtn';
     b.textContent = t;
-    b.onclick = () => { txt.value = t; send(); };
+    b.onclick = () => { txt.value = t; send(true); };
     wrap.appendChild(b);
   });
   msgs.appendChild(wrap);
   msgs.scrollTop = msgs.scrollHeight;
 }
 
-async function send() {
+// 📷 Зураг хавсаргах — төлбөрийн баримт, дэлгэцийн зураг г.м.
+// Bot зургаас текстийг нь уншиж, юу болохыг ойлгож хариулна.
+let pendingImage = null;
+
+function attachImage(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (file.size > 6 * 1024 * 1024) {
+    addMsg('Зураг хэт том байна (дээд тал нь 6МБ). Жижигрүүлээд дахин оролдоно уу.', 'bot');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    pendingImage = reader.result;
+    document.getElementById('imgname').textContent =
+      file.name + ' (' + Math.round(file.size / 1024) + 'КБ)';
+    document.getElementById('imgpreview').style.display = 'block';
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearImage() {
+  pendingImage = null;
+  document.getElementById('imgpreview').style.display = 'none';
+}
+
+// Clipboard-оос зураг буулгах (скриншот шууд paste хийхэд)
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (item) attachImage(item.getAsFile());
+});
+
+// 🧩 ХЭСЭГЧИЛСЭН МЕССЕЖ ЦУГЛУУЛАГЧ (Messenger-тэй ижил зан төлөв)
+// Хүмүүс бодлоо таслаж хэд хэдэн мессежээр бичдэг тул мессеж бүрт
+// тусад нь хариулахгүй: сүүлийн мессежээс хойш 10 секунд шинэ юм
+// бичихгүй болтол хүлээгээд бүгдийг НЭГ ДОР илгээж нэг хариу авна.
+// Товч дарахад (бэлэн сонголт) хүлээлгүй шууд илгээнэ.
+const WAIT_MS = 10000;
+const sendBuf = { parts: [], image: null, timer: null, typing: null };
+
+function send(immediate) {
   const text = txt.value.trim();
-  if (!text) return;
+  const image = pendingImage;
+  if (!text && !image) return;
   txt.value = '';
-  addMsg(text, 'user');
-  const typing = addTyping();
+  clearImage();
+  addMsg(text || '📷 [зураг]', 'user');
+
+  if (text) sendBuf.parts.push(text);
+  if (image) sendBuf.image = image;
+  if (!sendBuf.typing) sendBuf.typing = addTyping();
+  if (sendBuf.timer) clearTimeout(sendBuf.timer);
+
+  if (immediate) return flushSend();
+  sendBuf.timer = setTimeout(flushSend, WAIT_MS);
+}
+
+async function flushSend() {
+  if (sendBuf.timer) { clearTimeout(sendBuf.timer); sendBuf.timer = null; }
+  const text = sendBuf.parts.join('\n');
+  const image = sendBuf.image;
+  const typing = sendBuf.typing;
+  sendBuf.parts = []; sendBuf.image = null; sendBuf.typing = null;
+  if (!text && !image) { if (typing) typing.remove(); return; }
 
   try {
     await ensureSession();
     let r = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: sid, message: text })
+      body: JSON.stringify({ sessionId: sid, message: text, image })
     });
     // Session хүчингүй болсон бол (сервер restart г.м) шинийг аваад дахин оролдоно
     if (r.status === 401) {
@@ -474,18 +540,18 @@ async function send() {
       r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: sid, message: text })
+        body: JSON.stringify({ sessionId: sid, message: text, image })
       });
     }
     const data = await r.json();
-    typing.remove();
+    if (typing) typing.remove();
     const reply = data.reply || data.error || 'Алдаа гарлаа';
     addMsg(reply, 'bot');
 
     // Хариултын төрөлд тохирсон товчнуудыг харуулна (эсвэл огт харуулахгүй)
     addQuick(pickButtons(reply));
   } catch (err) {
-    typing.remove();
+    if (typing) typing.remove();
     addMsg('Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.', 'bot');
     addQuick(MAIN_MENU);
   }

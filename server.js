@@ -6,6 +6,10 @@ const crypto = require('crypto');
 const path = require('path');
 
 const { handleFBWebhook, setupMessengerProfile } = require('./handlers/facebook');
+const tenants = require('./services/tenants');
+const metaOAuth = require('./services/metaOAuth');
+const social = require('./handlers/social');
+const connectors = require('./services/connectors');
 const { processMessage } = require('./handlers/chat');
 const excel = require('./handlers/excel');
 const db = require('./database/db');
@@ -21,10 +25,16 @@ app.use(cors());
 
 // ⚠️ Facebook signature verification-д raw body хэрэгтэй
 app.use(bodyParser.json({
+  // 8МБ: чатаар зураг (base64) илгээхэд хангалттай.
+  // Анхдагч 100КБ хязгаар нь утасны скриншотыг ч багтаадаггүй байв.
+  limit: '8mb',
   verify: (req, res, buf) => {
     req.rawBody = buf;
   }
 }));
+
+// HTML form илгээлт (хуудас холбох сонголт)
+app.use(bodyParser.urlencoded({ extended: false }));
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -38,7 +48,7 @@ app.use((req, res, next) => {
 // Facebook webhook signature шалгах middleware
 // ───────────────────────────────────────────────
 function verifyFBSignature(req, res, next) {
-  const appSecret = process.env.FB_APP_SECRET;
+  const appSecret = process.env.FB_APP_SECRET || process.env.META_APP_SECRET;
 
   if (!appSecret) {
     console.warn('⚠️  FB_APP_SECRET тохируулаагүй — signature шалгалт алгассан');
@@ -179,13 +189,20 @@ app.get('/api/session', (req, res) => {
 // CHAT ENDPOINT (web widget)
 // ═══════════════════════════════════════════════
 app.post('/api/chat', async (req, res) => {
-  const { sessionId, message } = req.body;
+  const { sessionId, message, image } = req.body;
+
+  // 📷 Зураг: data:image/...;base64 хэлбэрээр ирнэ (заавал биш).
+  //    Зурагтай үед текст хоосон байж болно (зураг дангаараа мессеж).
+  const hasImage = typeof image === 'string' &&
+    /^data:image\/(png|jpe?g|webp|bmp|gif);base64,/.test(image) &&
+    image.length < 8 * 1024 * 1024;
 
   // ── Input validation (DoS + гажуудлаас хамгаалах) ──
-  if (typeof sessionId !== 'string' || typeof message !== 'string' ||
-      !sessionId.trim() || !message.trim()) {
+  if (typeof sessionId !== 'string' || !sessionId.trim() ||
+      (typeof message !== 'string') ||
+      (!message.trim() && !hasImage)) {
     return res.status(400).json({
-      error: 'sessionId болон message шаардлагатай'
+      error: 'sessionId болон message (эсвэл зураг) шаардлагатай'
     });
   }
   if (sessionId.length > 100) {
@@ -200,7 +217,7 @@ app.post('/api/chat', async (req, res) => {
   }
   // ⚠️ Урт хязгаар ЧУХАЛ: transliterate/translateEnglish нь текстийн
   // урттай пропорциональ CPU зарцуулдаг тул хязгааргүй бол DoS боломжтой.
-  if (message.length > 1000) {
+  if (message && message.length > 1000) {
     return res.status(400).json({
       error: 'Мессеж хэт урт байна (max 1000 тэмдэгт). Товчхон бичнэ үү.'
     });
@@ -215,7 +232,8 @@ app.post('/api/chat', async (req, res) => {
   }
 
   try {
-    const reply = await processMessage(sessionId, message, 'web');
+    const reply = await processMessage(sessionId, message || '', 'web', false,
+      hasImage ? { attachments: [{ type: 'image', url: image }] } : {});
     res.json({ reply, sessionId });
   } catch (error) {
     // ⚠️ error.message-ийг клиентэд буцаахгүй (дотоод мэдээлэл задрахаас сэргийлнэ)
@@ -246,6 +264,434 @@ app.get('/webhook/facebook', (req, res) => {
 });
 
 app.post('/webhook/facebook', verifyFBSignature, handleFBWebhook);
+
+// ═══════════════════════════════════════════════
+// 📱 META ВЭБХҮҮК — ОЛОН БАЙГУУЛЛАГА (FB + Instagram)
+// ═══════════════════════════════════════════════
+// Meta бүх хуудасны event-ийг ЭНЭ нэг хаяг руу илгээнэ.
+// social.js `entry[].id`-аар ямар байгууллагынх болохыг тогтоож,
+// тэр байгууллагын токеноор хариулна.
+//
+// Meta App тохиргоонд Callback URL:
+//   https://таны-домэйн/webhook/meta
+app.get('/webhook/meta', social.verifyWebhook);
+app.post('/webhook/meta', verifyFBSignature, social.handleWebhook);
+
+// ═══════════════════════════════════════════════
+// 🔗 БАЙГУУЛЛАГА ХУУДСАА ХОЛБОХ (OAuth)
+// ═══════════════════════════════════════════════
+// Зээлийн байгууллага энэ 3 алхмаар өөрөө холбогдоно:
+//   1. /connect/facebook   → Meta зөвшөөрлийн цонх
+//   2. /connect/callback   → хуудсуудынх нь жагсаалт
+//   3. POST /connect/select → сонгосон хуудсыг идэвхжүүлнэ
+
+// Тохиргоо бэлэн эсэх (админд юу дутууг харуулна)
+app.get('/connect/status', requireAdminKey, (req, res) => {
+  res.json(metaOAuth.setupStatus());
+});
+
+// 1️⃣ Холбогдох эхлэл
+app.get('/connect/facebook', (req, res) => {
+  if (!metaOAuth.isConfigured()) {
+    return res.status(503).json({
+      error: 'Meta App тохируулаагүй',
+      missing: metaOAuth.setupStatus().missing,
+      help: 'META_APP_ID, META_APP_SECRET, META_REDIRECT_URI-г .env-д оруулна уу'
+    });
+  }
+  const url = metaOAuth.buildAuthUrl({ loancorpUrl: req.query.loancorp_url || null });
+  res.redirect(url);
+});
+
+// Хуудсуудын токеныг ТҮР серверт хадгална (браузер руу гаргахгүй)
+const pendingPages = new Map();          // түлхүүр → { at, pages, loancorpUrl }
+const PENDING_TTL_MS = 10 * 60 * 1000;
+
+function stashPages(pages, meta) {
+  for (const [k, v] of pendingPages) {
+    if (Date.now() - v.at > PENDING_TTL_MS) pendingPages.delete(k);
+  }
+  const key = crypto.randomBytes(18).toString('hex');
+  pendingPages.set(key, { at: Date.now(), pages, ...meta });
+  return key;
+}
+
+function takePages(key) {
+  const rec = pendingPages.get(key);
+  if (!rec) return null;
+  if (Date.now() - rec.at > PENDING_TTL_MS) { pendingPages.delete(key); return null; }
+  return rec;
+}
+
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function page(title, body) {
+  return `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title>
+    <body style="font-family:system-ui,sans-serif;max-width:640px;margin:48px auto;
+                 line-height:1.6;color:#1a1a1a">${body}</body>`;
+}
+
+// 2️⃣ Meta-гаас буцаж ирэх
+app.get('/connect/callback', async (req, res) => {
+  const { code, state, error, error_description: errDesc } = req.query;
+
+  if (error) {
+    return res.status(400).send(page('Холболт цуцлагдлаа',
+      `<h2>Холболт цуцлагдлаа</h2><p>${esc(String(errDesc || error).slice(0, 300))}</p>`));
+  }
+  const stateData = metaOAuth.consumeState(state);
+  if (!stateData) {
+    return res.status(400).send(page('Хугацаа дууссан',
+      '<h2>Хугацаа дууссан</h2><p>Эхнээс нь дахин оролдоно уу.</p>'));
+  }
+
+  try {
+    const shortToken = await metaOAuth.exchangeCode(code);
+    const userToken = await metaOAuth.toLongLived(shortToken);
+    const pages = await metaOAuth.listPages(userToken);
+
+    if (!pages.length) {
+      return res.send(page('Хуудас олдсонгүй',
+        '<h2>Хуудас олдсонгүй</h2>' +
+        '<p>Таны удирдах эрхтэй Facebook Page олдсонгүй. ' +
+        'Зөвшөөрөл өгөх үедээ хуудсаа сонгосон эсэхээ шалгаад дахин оролдоно уу.</p>'));
+    }
+
+    const key = stashPages(pages, { loancorpUrl: stateData.loancorpUrl || null });
+
+    const rows = pages.map((p, i) => `
+      <li style="margin:12px 0">
+        <form method="POST" action="/connect/select">
+          <input type="hidden" name="key" value="${esc(key)}">
+          <input type="hidden" name="pageId" value="${esc(p.pageId)}">
+          <b>${esc(p.pageName)}</b>${p.instagram ? ' · Instagram @' + esc(p.instagram.username) : ''}
+          <button type="submit" style="margin-left:12px;padding:6px 14px">Холбох</button>
+        </form>
+      </li>`).join('');
+
+    res.send(page('Хуудсаа сонгоно уу',
+      `<h2>Холбох хуудсаа сонгоно уу</h2>
+       <ul style="list-style:none;padding:0">${rows}</ul>
+       <p style="color:#666;font-size:14px">Сонгосон хуудсанд ирсэн мессежид
+       chatbot таны байгууллагын дүрэм журмын дагуу хариулна.</p>`));
+  } catch (err) {
+    console.error('❌ OAuth алдаа:', err.response?.data || err.message);
+    res.status(500).send(page('Алдаа',
+      '<h2>Холбоход алдаа гарлаа</h2><p>' +
+      esc(String(err.response?.data?.error?.message || err.message).slice(0, 300)) + '</p>'));
+  }
+});
+
+// 3️⃣ Сонгосон хуудсыг идэвхжүүлэх
+app.post('/connect/select', async (req, res) => {
+  try {
+    const { key, pageId } = req.body || {};
+    const rec = takePages(key);
+    if (!rec) {
+      return res.status(400).send(page('Хугацаа дууссан',
+        '<h2>Хугацаа дууссан</h2><p><a href="/connect/facebook">Дахин холбогдох</a></p>'));
+    }
+    const chosen = rec.pages.find(p => p.pageId === String(pageId));
+    if (!chosen) {
+      return res.status(400).send(page('Алдаа', '<h2>Хуудас олдсонгүй</h2>'));
+    }
+    pendingPages.delete(key);
+
+    const result = await metaOAuth.connectPage({
+      pageId: chosen.pageId,
+      pageName: chosen.pageName,
+      pageToken: chosen.pageToken,
+      instagram: chosen.instagram,
+      loancorpUrl: rec.loancorpUrl || null
+    });
+
+    res.send(page('Холбогдлоо',
+      `<h2>✅ Холбогдлоо</h2>
+       <p><b>${esc(result.tenant.name)}</b> хуудас амжилттай холбогдлоо.</p>
+       <p>Вэбхүүк: ${result.subscribed
+          ? '✅ бүртгэгдсэн'
+          : '⚠️ бүртгэгдээгүй — Meta App-ийн зөвшөөрлийг шалгана уу'}</p>
+       ${result.tenant.instagram && result.tenant.instagram.accountId
+          ? '<p>📸 Instagram: @' + esc(result.tenant.instagram.username) + '</p>' : ''}
+       <p style="color:#666">Одоо тэр хуудсанд ирсэн мессежид chatbot хариулна.</p>`));
+  } catch (err) {
+    console.error('❌ Хуудас холбоход алдаа:', err.message);
+    res.status(500).send(page('Алдаа',
+      '<h2>Холбоход алдаа гарлаа</h2><p>' + esc(err.message) + '</p>'));
+  }
+});
+
+// ═══════════════════════════════════════════════
+// 🔗 СИСТЕМИЙН ХОЛБОЛТ — ЯМАР Ч ТЕХНОЛОГИТОЙ
+// ═══════════════════════════════════════════════
+//
+// Зээлийн газар бүр өөр системтэй: PHP+MySQL, C#+MSSQL,
+// Java+Oracle, эсвэл зүгээр Excel файл. Эдгээрийг БҮГДИЙГ
+// тохиргоогоор холбоно — код өөрчлөх шаардлагагүй.
+
+// Ямар төрлийн холболт боломжтой вэ
+app.get('/api/connectors/types', requireAdminKey, (req, res) => {
+  res.json({ types: connectors.describeTypes() });
+});
+
+// ═══════════════════════════════════════════════
+// 🔍 ХОЛБОЛТЫГ ТУРШИХ — ИНТЕГРАТОРЫН ГОЛ ХЭРЭГСЭЛ
+// ═══════════════════════════════════════════════
+//
+// Тохиргоо хадгалахаас ӨМНӨ туршина. Хариултад:
+//   • Тэдний системээс ЯГ юу ирсэн (raw)
+//   • Бид юу гэж ойлгосон (mapped)
+//   • Талбар бүр ХААНААС ирсэн (matched)  ← нотолгоо
+//   • Юу таараагүй (missing)              ← засах жагсаалт
+//
+// Ингэснээр интегратор таамаглахгүй — ЯГ юу болж байгааг харна.
+app.post('/api/connectors/test', requireAdminKey, async (req, res) => {
+  const { config, query, customerId, loanNumber } = req.body || {};
+  if (!config || !config.type) {
+    return res.status(400).json({
+      error: 'config шаардлагатай',
+      hint: 'Жишээ: { "config": { "type": "rest", "baseUrl": "..." }, "query": "99112233" }'
+    });
+  }
+
+  let connector;
+  try {
+    connector = connectors.create(config);
+  } catch (err) {
+    return res.status(400).json({
+      ok: false, stage: 'тохиргоо',
+      error: err.message,
+      types: connectors.describeTypes().map(t => t.type)
+    });
+  }
+
+  const out = { ok: true, type: config.type, steps: [] };
+
+  // 1️⃣ Холболт амьд эсэх
+  try {
+    const h = await connector.healthCheck();
+    out.steps.push({ step: 'холболт', ok: !!h.healthy, detail: h });
+    if (!h.healthy) out.ok = false;
+  } catch (err) {
+    out.steps.push({ step: 'холболт', ok: false, error: err.message });
+    out.ok = false;
+  }
+
+  // 2️⃣ Харилцагч хайх
+  if (query) {
+    try {
+      const customer = await connector.searchCustomer(query);
+      const rep = connector.lastReport;
+      out.steps.push({
+        step: 'харилцагч хайх', ok: !!customer,
+        query,
+        raw: rep && rep.raw,                    // тэдний системээс ирсэн
+        mapped: customer,                        // бид юу ойлгосон
+        matched: rep && rep.report.matched,      // талбар бүр хаанаас
+        missing: rep && rep.report.missing
+      });
+      if (!customer) {
+        out.hint = 'Харилцагч олдсонгүй. Хайлтын хаяг/query зөв эсэх, ' +
+                   'эсвэл тест утас/регистр зөв эсэхийг шалгана уу.';
+      }
+
+      // 3️⃣ Зээлүүдийг нь татах
+      const cid = customerId || (customer && customer.customer_id);
+      if (cid) {
+        const loans = await connector.getCustomerLoans(cid);
+        const lrep = connector.lastReport;
+        out.steps.push({
+          step: 'зээл татах', ok: loans.length > 0,
+          customerId: cid, count: loans.length,
+          raw: lrep && lrep.raw,
+          mapped: loans[0] || null,
+          matched: lrep && lrep.report.matched,
+          missing: lrep && lrep.report.missing
+        });
+
+        // ⚠️ Chatbot ажиллахад ЗААВАЛ хэрэгтэй талбарууд
+        if (loans[0]) {
+          const critical = ['loan_number', 'amount', 'remaining_balance',
+                            'monthly_payment', 'overdue_days', 'due_date'];
+          const empty = critical.filter(f => loans[0][f] == null);
+          out.readiness = {
+            ready: empty.length === 0,
+            missingCritical: empty,
+            note: empty.length
+              ? 'Эдгээр талбаргүйгээр chatbot зарим асуултад хариулж чадахгүй. ' +
+                'map тохиргоонд нэмнэ үү.'
+              : 'Бүх чухал талбар таарсан — chatbot бүрэн ажиллана.'
+          };
+        }
+      }
+    } catch (err) {
+      out.steps.push({ step: 'харилцагч хайх', ok: false,
+                       error: err.message, code: err.code });
+      out.ok = false;
+    }
+  }
+
+  // 4️⃣ Зээлийн дэлгэрэнгүй
+  if (loanNumber) {
+    try {
+      const loan = await connector.getLoanDetails(loanNumber);
+      const rep = connector.lastReport;
+      out.steps.push({
+        step: 'зээлийн дэлгэрэнгүй', ok: !!loan, loanNumber,
+        raw: rep && rep.raw, mapped: loan,
+        matched: rep && rep.report.matched, missing: rep && rep.report.missing
+      });
+    } catch (err) {
+      out.steps.push({ step: 'зээлийн дэлгэрэнгүй', ok: false, error: err.message });
+    }
+  }
+
+  try { await connector.close(); } catch (e) { /* ok */ }
+  res.json(out);
+});
+
+// ── Байгууллагын холболтыг хадгалах ──────────────────────────
+app.put('/api/tenants/:slug/connector', requireAdminKey, async (req, res) => {
+  const config = req.body || {};
+  if (!config.type) {
+    return res.status(400).json({ error: 'type шаардлагатай' });
+  }
+  // Хадгалахаас өмнө зөв эсэхийг шалгана
+  try {
+    connectors.create(config);
+  } catch (err) {
+    return res.status(400).json({ error: 'Тохиргоо буруу байна', detail: err.message });
+  }
+
+  try {
+    const t = await tenants.upsert({ slug: req.params.slug, connector: config });
+    connectors.clearCache(t.id);
+    res.json({ success: true, slug: t.slug, connector: { type: config.type } });
+  } catch (err) {
+    console.error('❌ Холболт хадгалах алдаа:', err.message);
+    res.status(500).json({ error: 'Хадгалахад алдаа гарлаа' });
+  }
+});
+
+// ── Холболтыг цуцлах (стандарт горим руу буцна) ──────────────
+app.delete('/api/tenants/:slug/connector', requireAdminKey, async (req, res) => {
+  try {
+    const t = await tenants.upsert({ slug: req.params.slug, connector: null });
+    connectors.clearCache(t.id);
+    res.json({ success: true, slug: t.slug, connector: null });
+  } catch (err) {
+    res.status(500).json({ error: 'Устгахад алдаа гарлаа' });
+  }
+});
+
+// ── Холболтуудын одоогийн төлөв ──────────────────────────────
+app.get('/api/connectors/status', requireAdminKey, async (req, res) => {
+  const core = require('./services/coreBanking');
+  const all = await tenants.list();
+  const rows = [];
+
+  for (const t of all) {
+    const full = tenants.findBySlug(t.slug);
+    rows.push({
+      slug: t.slug, name: t.name,
+      connector: t.connector,
+      state: core.connectionState(full)
+    });
+  }
+  res.json({ connections: rows });
+});
+
+// ═══════════════════════════════════════════════
+// 🏢 БАЙГУУЛЛАГУУДЫГ УДИРДАХ (админ)
+// ═══════════════════════════════════════════════
+// Хуучин (.env) горимын хуудасны мэдээллийг Meta-гаас 5 минут кэшлэнэ
+let envPageCache = { at: 0, info: null };
+
+app.get('/api/tenants', requireAdminKey, async (req, res) => {
+  try {
+    const list = await tenants.list();
+
+    // ⚠️ Ганц байгууллагын горим (.env) — өгөгдлийн санд бүртгэлгүй ч
+    //    ЖИНХЭНЭ ажиллаж байгаа холболт. Үүнийг нуувал админд
+    //    "юу ч холбогдоогүй" гэж ХУДАЛ харагдана.
+    const env = tenants.envTenant();
+    if (env) {
+      // Хуудасны жинхэнэ нэр, токены төлөвийг Meta-гаас асууна (кэштэй)
+      if (Date.now() - envPageCache.at > 5 * 60 * 1000) {
+        try {
+          const chk = await metaOAuth.checkToken(env.facebook.pageToken);
+          envPageCache = { at: Date.now(), info: chk };
+        } catch (e) {
+          envPageCache = { at: Date.now(), info: null };
+        }
+      }
+      const info = envPageCache.info;
+
+      // ⚠️ Meta-гийн алдааны кодуудыг ЯЛГАЖ ойлгоно:
+      //    190 = токен үнэхээр хүчингүй → дахин холбох шаардлагатай
+      //    100 = зөвшөөрөл дутуу (App Review хийгдээгүй) — мессеж
+      //          илгээхэд токен ХЭВИЙН ажиллана, зөвхөн хуудасны
+      //          нэрийг уншиж чадахгүй. Үүнийг "хүчингүй" гэж
+      //          харуулбал админд ХУДАЛ анхааруулга болно.
+      const tokenDead = !!(info && info.ok === false && info.code === 190);
+
+      list.unshift({
+        id: 0,
+        slug: 'default',
+        name: (info && info.ok && info.page.name) || env.name,
+        fromEnv: true,
+        facebook: {
+          pageId: env.facebook.pageId || (info && info.ok ? info.page.id : null),
+          pageName: info && info.ok ? info.page.name : null,
+          connected: true
+        },
+        instagram: {
+          accountId: env.instagram.accountId,
+          username: null,
+          connected: !!env.instagram.accountId
+        },
+        loancorp: { url: env.loancorp.url, connected: !!env.loancorp.token },
+        status: 'active',
+        tokenValid: !tokenDead,
+        lastError: tokenDead ? info.message : null,
+        connectedAt: null
+      });
+    }
+
+    res.json({ tenants: list, singleTenantMode: !!env });
+  } catch (err) {
+    res.status(500).json({ error: 'Жагсаалт авахад алдаа гарлаа' });
+  }
+});
+
+// Байгууллагын LoanCorp холболтыг тохируулах
+app.patch('/api/tenants/:slug', requireAdminKey, async (req, res) => {
+  try {
+    const { loancorpUrl, loancorpToken, name } = req.body || {};
+    const t = await tenants.upsert({
+      slug: req.params.slug, name, loancorpUrl, loancorpToken
+    });
+    res.json({ success: true, tenant: { slug: t.slug, name: t.name,
+      loancorp: { url: t.loancorp.url, connected: !!t.loancorp.token } } });
+  } catch (err) {
+    console.error('❌ Tenant update алдаа:', err.message);
+    res.status(500).json({ error: 'Хадгалахад алдаа гарлаа' });
+  }
+});
+
+app.delete('/api/tenants/:id', requireAdminKey, async (req, res) => {
+  try {
+    await tenants.remove(parseInt(req.params.id, 10));
+    res.json({ success: true, removed: req.params.id });
+  } catch (err) {
+    res.status(500).json({ error: 'Устгахад алдаа гарлаа' });
+  }
+});
+
 
 // ═══════════════════════════════════════════════
 // СТАТИСТИК (хуучин endpoint, нийцэлд хадгалсан)
@@ -401,6 +847,100 @@ app.patch('/api/unhandled/resolve', requireAdminKey, async (req, res) => {
 });
 
 // ═══════════════════════════════════════════════
+// 🎓 СУРАЛЦАХ ДАВХАРГА (self-learning)
+// ═══════════════════════════════════════════════
+// Бот ярианаас юу сурснаа ил тод харуулна. Админ хянаж,
+// зөвшөөрөх/татгалзах эрхтэй — "хар хайрцаг" болохгүй.
+
+const learning = require('./services/learning');
+const orgProfile = require('./services/orgProfile');
+
+// Сургалтын ерөнхий байдал
+app.get('/api/learning/stats', requireAdminKey, (req, res) => {
+  res.json(learning.stats());
+});
+
+// Сурсан хэллэгүүд (юуг юу гэж ойлгодог болсон бэ)
+app.get('/api/learning/phrases', requireAdminKey, (req, res) => {
+  const limit = Math.min(parseInt(req.query.limit) || 50, 200);
+  res.json({ phrases: learning.learnedPhrases(limit) });
+});
+
+// Шинэ түлхүүр үгийн санал (админ баталгаажуулна)
+app.get('/api/learning/vocab', requireAdminKey, (req, res) => {
+  res.json({ suggestions: learning.vocabularySuggestions(50) });
+});
+
+// Түлхүүр үгийн саналыг зөвшөөрөх
+app.post('/api/learning/vocab/approve', requireAdminKey, async (req, res) => {
+  const { term, topicId } = req.body || {};
+  if (typeof term !== 'string' || typeof topicId !== 'string') {
+    return res.status(400).json({ error: 'term болон topicId шаардлагатай' });
+  }
+  try {
+    res.json(await learning.approveVocab(term, topicId));
+  } catch (err) {
+    console.error('❌ Vocab approve алдаа:', err.message);
+    res.status(500).json({ error: 'Хадгалахад алдаа гарлаа' });
+  }
+});
+
+// Түлхүүр үгийн саналаас татгалзах
+app.post('/api/learning/vocab/reject', requireAdminKey, async (req, res) => {
+  const { term, topicId } = req.body || {};
+  if (typeof term !== 'string' || typeof topicId !== 'string') {
+    return res.status(400).json({ error: 'term болон topicId шаардлагатай' });
+  }
+  try {
+    res.json(await learning.rejectVocab(term, topicId));
+  } catch (err) {
+    console.error('❌ Vocab reject алдаа:', err.message);
+    res.status(500).json({ error: 'Хадгалахад алдаа гарлаа' });
+  }
+});
+
+// ═══════════════════════════════════════════════
+// 🏛️ БАЙГУУЛЛАГЫН ТОХИРГОО
+// ═══════════════════════════════════════════════
+// Chatbot одоо ЯМАР мэдээллээр ярьж байгааг ил тод харуулна:
+// хатуу кодтой үндсэн утгаараа юу, эсвэл LoanCorp-оос татсан
+// бодит өгөгдлөөрөө юу.
+app.get('/api/organization/status', requireAdminKey, (req, res) => {
+  res.json(orgProfile.status());
+});
+
+// Гараар дахин татах (хүү өөрчлөгдсөн үед хүлээхгүйгээр)
+app.post('/api/organization/sync', requireAdminKey, async (req, res) => {
+  try {
+    const result = await orgProfile.sync();
+    res.json({ ...result, status: orgProfile.status() });
+  } catch (err) {
+    console.error('❌ Org sync алдаа:', err.message);
+    res.status(500).json({ error: 'Татахад алдаа гарлаа', message: err.message });
+  }
+});
+
+// Үндсэн тохиргоо руу буцаах (буруу өгөгдөл ирсэн үед)
+app.post('/api/organization/reset', requireAdminKey, (req, res) => {
+  orgProfile.resetToDefaults();
+  res.json({ ok: true, status: orgProfile.status() });
+});
+
+// Буруу сурсан хэллэгийг мартуулах
+app.post('/api/learning/forget', requireAdminKey, async (req, res) => {
+  const { signature } = req.body || {};
+  if (typeof signature !== 'string' || !signature.trim()) {
+    return res.status(400).json({ error: 'signature шаардлагатай' });
+  }
+  try {
+    res.json(await learning.forgetPhrase(signature));
+  } catch (err) {
+    console.error('❌ Forget алдаа:', err.message);
+    res.status(500).json({ error: 'Устгахад алдаа гарлаа' });
+  }
+});
+
+// ═══════════════════════════════════════════════
 // 📄 ГЭРЭЭНИЙ БАРИМТ ТАТАХ (web хэрэглэгчид)
 // ═══════════════════════════════════════════════
 // Chat flow-ийн баталгаажуулалт давсан хэрэглэгчид 10 минутын
@@ -479,6 +1019,31 @@ const server = app.listen({ port: PORT, exclusive: true }, async () => {
     console.log('✅ unhandled_messages хүснэгт бэлэн');
   } catch (err) {
     console.error('⚠️ unhandled_messages хүснэгт үүсгэж чадсангүй:', err.message);
+  }
+
+  // 🎓 Сурсан загварыг сэргээх (өмнөх ажиллагааны туршлага үргэлжилнэ).
+  // DB холбогдохгүй байсан ч чат ажиллана — санах ойн горимд шилжинэ.
+  try {
+    await learning.init(db);
+  } catch (err) {
+    console.error('⚠️ Сургалтын давхарга эхлүүлэхэд алдаа:', err.message);
+  }
+
+  // 🏢 Бүртгэлтэй байгууллагуудыг ачаална (олон хуудасны горим)
+  try {
+    await tenants.init(db);
+  } catch (err) {
+    console.error('⚠️ Байгууллагын сан:', err.message);
+  }
+
+  // 🏛️ БАЙГУУЛЛАГЫН ӨГӨГДЛӨӨР ӨӨРИЙГӨӨ ТОХИРУУЛАХ
+  // LoanCorp-оос тухайн байгууллагын БОДИТ бүтээгдэхүүн, хүү, дүн,
+  // хугацаа, дансыг татаж аваад мэдлэгийн сангаа шинэчилнэ.
+  // Ингэснээр нэг chatbot ямар ч зээлийн байгууллагад тохирно.
+  try {
+    await orgProfile.start();
+  } catch (err) {
+    console.error('⚠️ Байгууллагын тохиргоо:', err.message);
   }
 
   if (process.env.FB_PAGE_ACCESS_TOKEN && process.env.FB_SETUP_PROFILE === 'true') {

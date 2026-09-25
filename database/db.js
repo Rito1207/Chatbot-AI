@@ -3,6 +3,8 @@
 // ═══════════════════════════════════════════════════
 const { Pool } = require('pg');
 const loancorp = require('../services/loancorpClient');
+// 🌐 Ямар ч технологитой байгууллагын системтэй холбогдох фасад
+const core = require('../services/coreBanking');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -68,6 +70,9 @@ async function* chunkedQuery(baseSql, params = [], chunkSize = 2000) {
 // ═══════════════════════════════════════════════════
 
 module.exports = {
+  // Түүхий pool — сургалтын давхарга (services/learning.js) өөрийн
+  // хүснэгтүүдээ үүсгэж, унших/бичихэд ашиглана
+  pool,
   // Мессеж хадгалах
   async saveMessage(sessionId, role, content, platform = 'web') {
     const existing = await dbGet(
@@ -351,13 +356,33 @@ module.exports = {
   // ═══════════════════════════════════════════════════
   // LOANCORP API-аас өгөгдөл авах wrapper функцууд
   // ═══════════════════════════════════════════════════
+  // 🆕 Дэлгэрэнгүй хайлт — гурван ӨӨР үр дүнг ялгаж хэлнэ:
+  //     'no_customer' → уг дугаараар бүртгэлтэй хүн алга
+  //     'no_loans'    → хүн бүртгэлтэй ч идэвхтэй зээл алга
+  //     'ok'          → зээл олдлоо
+  //
+  // ⚠️ Өмнө нь хоёуланг нь [] гэж буцаадаг байсан тул chatbot
+  //    зээлгүй БОДИТ харилцагчид "та манай харилцагч биш" гэж
+  //    буруу хэлдэг байв.
+  // ⚠️ `tenant` — олон байгууллагын горимд ЯМАР компанийн серверээс
+  //    хайхыг заана. Байхгүй бол үндсэн (.env) холболтоор явна.
+  async lookupCustomerLoans(searchTerm, tenant) {
+    const customer = await core.searchCustomer(String(searchTerm).trim(), tenant);
+    if (!customer) return { status: 'no_customer', customer: null, loans: [] };
+
+    const loans = await core.getCustomerLoans(customer.customer_id, tenant);
+    if (!loans || loans.length === 0) {
+      return { status: 'no_loans', customer, loans: [] };
+    }
+    return { status: 'ok', customer, loans: this._mapLoans(customer, loans) };
+  },
+
   async findLoansByCustomerViaAPI(searchTerm) {
-    const customer = await loancorp.searchCustomer(searchTerm.trim());
-    if (!customer) return [];
+    const result = await this.lookupCustomerLoans(searchTerm);
+    return result.status === 'ok' ? result.loans : [];
+  },
 
-    const loans = await loancorp.getCustomerLoans(customer.customer_id);
-    if (!loans || loans.length === 0) return [];
-
+  _mapLoans(customer, loans) {
     return loans.map(l => ({
       loan_number: l.loan_number,
       customer_name: customer.name,
@@ -386,7 +411,7 @@ module.exports = {
   },
 
   async getLoanDetailsByNumberViaAPI(loanNumber) {
-    const loan = await loancorp.getLoanDetails(loanNumber);
+    const loan = await core.getLoanDetails(loanNumber);
     return loan || null;
   },
 

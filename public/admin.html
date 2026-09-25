@@ -1039,6 +1039,7 @@
         <div class="tab" onclick="switchTab('extensions', this)">Сунгалт</div>
         <div class="tab" onclick="switchTab('closures', this)">Хаалт</div>
         <div class="tab" onclick="switchTab('unhandled', this)">Ойлгогдоогүй<span id="unh-count" class="tab-badge"></span></div>
+        <div class="tab" onclick="switchTab('learning', this)">🎓 Суралцсан<span id="lrn-count" class="tab-badge"></span></div>
       </div>
       <div id="feed" class="feed">
         <div class="feed-empty">Ачааллаж байна…</div>
@@ -1049,6 +1050,17 @@
       <p class="panel-sub">Хэрэглэгчид аль сувгаар ханджээ</p>
       <div class="donut-box"><canvas id="platformChart"></canvas></div>
     </div>
+  </div>
+
+  <div class="section-eyebrow">Холбогдсон хуудсууд</div>
+  <div class="panel">
+    <h3>Facebook / Instagram</h3>
+    <p class="panel-sub">
+      Байгууллага бүр өөрийн хуудсаа холбоно. Холбогдсон хуудсанд ирсэн
+      мессежид chatbot тухайн байгууллагын дүрэм журмаар хариулна.
+    </p>
+    <div id="tenant-list" class="feed"><div class="feed-empty">Ачааллаж байна…</div></div>
+    <div id="tenant-setup" style="margin-top:14px"></div>
   </div>
 
   <div class="section-eyebrow">Excel тайлан</div>
@@ -1337,12 +1349,99 @@ async function adminFetch(url) {
 }
 
 // ═══════════════════════════════════════════════
+// ХОЛБОГДСОН ХУУДСУУД (олон байгууллага)
+// ═══════════════════════════════════════════════
+async function loadTenants() {
+  const list = document.getElementById('tenant-list');
+  const setup = document.getElementById('tenant-setup');
+  if (!list) return;
+
+  // Эхлээд ХОЁУЛАНГ нь татна — дараа нь нөхцөлөөс хамаарч харуулна.
+  // (Өмнө нь Meta App-гүй л бол "тохируулаагүй" гэж анхааруулдаг байсан —
+  //  гэтэл .env-ийн ганц хуудасны горим хэвийн ажиллаж байхад тэр
+  //  анхааруулга админыг төөрөгдүүлж байв.)
+  let st = null, rows = [], singleTenant = false;
+  try {
+    st = await (await adminFetch('/connect/status')).json();
+  } catch (e) { /* түлхүүргүй үед чимээгүй */ }
+  try {
+    const data = await (await adminFetch('/api/tenants')).json();
+    rows = data.tenants || [];
+    singleTenant = !!data.singleTenantMode;
+  } catch (e) {
+    list.innerHTML = '<div class="feed-empty">Жагсаалт ачаалж чадсангүй.</div>';
+    return;
+  }
+
+  // ── Тохиргооны хэсэг ──────────────────────────────────────
+  if (st && st.configured) {
+    setup.innerHTML =
+      '<a href="/connect/facebook" class="btn-resolve" ' +
+      'style="display:inline-block;text-decoration:none;padding:9px 16px">' +
+      '＋ Шинэ хуудас холбох</a>' +
+      '<div style="margin-top:8px;font-size:12px;color:#8a8f98">' +
+      'Энэ холбоосыг байгууллагад илгээж, тэд өөрсдөө хуудсаа холбож болно.</div>';
+  } else if (singleTenant) {
+    // Хуудас .env-ээр холбоотой, хэвийн ажиллаж байна — нэмэлт
+    // мэдэгдэл харуулахгүй. (Олон байгууллагын META_* тохиргооны
+    // зааврыг docs/INTEGRATION.md болон .env.example-оос харна.)
+    setup.innerHTML = '';
+  } else if (st) {
+    setup.innerHTML =
+      '<div style="padding:14px;border-radius:10px;background:#fff6e5;' +
+      'border:1px solid #f0d9a8;font-size:13px;line-height:1.7">' +
+      '<b>⚠️ Meta App тохируулаагүй байна.</b><br>' +
+      'Дараах тохиргоо дутуу: <code>' + (st.missing || []).join('</code>, <code>') + '</code><br>' +
+      '<span style="color:#7a6432">Эдгээрийг .env файлд оруулсны дараа байгууллагууд ' +
+      'өөрсдөө хуудсаа холбож эхэлнэ.</span></div>';
+  }
+
+  // ── Хуудсуудын жагсаалт ───────────────────────────────────
+  if (!rows.length) {
+    list.innerHTML = '<div class="feed-empty">Хуудас холбогдоогүй байна.<br>' +
+      'Дээрх холбоосоор эхний хуудсаа холбоно уу.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(t => {
+    const bad = !t.tokenValid;
+    const channels = [
+      t.facebook.connected
+        ? '📘 ' + esc(t.facebook.pageName || t.facebook.pageId || 'Facebook Page')
+        : null,
+      t.instagram.connected
+        ? '📸 @' + esc(t.instagram.username || t.instagram.accountId)
+        : null
+    ].filter(Boolean).join(' · ');
+    return '<div class="feed-item">' +
+      '<div class="feed-avatar' + (bad ? ' unh' : '') + '">' + (bad ? '!' : '🏢') + '</div>' +
+      '<div class="feed-main">' +
+        '<div class="feed-name">' + esc(t.name) +
+          (t.fromEnv
+            ? ' <span style="font-size:11px;color:#8a8f98;font-weight:400">' +
+              '(.env — нэг хуудасны горим)</span>'
+            : '') +
+        '</div>' +
+        '<div class="feed-meta">' + channels +
+          (t.loancorp.url ? ' · сервер: ' + esc(t.loancorp.url) : ' · үндсэн сервер') +
+        '</div>' +
+        (bad ? '<div class="feed-meta" style="color:#c0392b">⚠️ Токен хүчингүй — ' +
+               'дахин холбох шаардлагатай' +
+               (t.lastError ? ': ' + esc(t.lastError) : '') + '</div>' : '') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════
 // ТУСЛАХ ФУНКЦУУД
 // ═══════════════════════════════════════════════
 let activityChart = null;
 let platformChart = null;
 let dashboardData = null;
 let unhandledData = null;
+let learningData = null;      // 🎓 сургалтын статистик
+let learningVocab = null;     // 🎓 шинэ түлхүүр үгийн санал
+let learningPhrases = null;   // 🎓 сурсан хэллэгүүд
 let currentTab = 'applications';
 
 // XSS-ээс хамгаалах: хэрэглэгчийн бичсэн текстийг HTML болгохгүй
@@ -1394,6 +1493,27 @@ async function loadAll() {
     try {
       const unhRes = await adminFetch('/api/unhandled');
       unhandledData = await unhRes.json();
+
+      // 🎓 Сургалтын давхаргын мэдээлэл (алдаа гарвал чимээгүй алгасна)
+      try {
+        const [st, vc, ph] = await Promise.all([
+          adminFetch('/api/learning/stats'),
+          adminFetch('/api/learning/vocab'),
+          adminFetch('/api/learning/phrases?limit=40')
+        ]);
+        learningData = await st.json();
+        learningVocab = (await vc.json()).suggestions || [];
+        learningPhrases = (await ph.json()).phrases || [];
+        const lb = document.getElementById('lrn-count');
+        if (lb) {
+          if (learningVocab.length > 0) {
+            lb.textContent = learningVocab.length;
+            lb.style.display = '';
+          } else {
+            lb.style.display = 'none';
+          }
+        }
+      } catch (e) { console.error('learning:', e); }
       const badge = document.getElementById('unh-count');
       if (unhandledData.total > 0) {
         badge.textContent = unhandledData.total;
@@ -1408,6 +1528,7 @@ async function loadAll() {
     try { renderClassBreakdown(dashboardData.classificationBreakdown); } catch(e) { console.error('class:', e); }
     try { renderPlatformChart(dashboardData.platformBreakdown); } catch(e) { console.error('platform:', e); }
     try { switchTab(currentTab, null); } catch(e) { console.error('feed:', e); }
+    try { await loadTenants(); } catch(e) { console.error('tenants:', e); }
 
     document.getElementById('updated').textContent =
       'Сүүлд шинэчилсэн: ' + new Date().toLocaleTimeString('mn-MN');
@@ -1597,6 +1718,73 @@ function switchTab(tab, el) {
     return;
   }
 
+  // 🎓 СУРАЛЦСАН ЗҮЙЛС — bot юу сурснаа ил тод харуулна
+  if (tab === 'learning') {
+    const st = learningData || {};
+    const vocab = learningVocab || [];
+    const phrases = learningPhrases || [];
+    let html = '';
+
+    // Товч үзүүлэлтүүд
+    html += '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">' +
+      lrnStat('Сурсан хэллэг', st.phrases || 0) +
+      lrnStat('Сургалтын жишээ', st.totalExamples || 0) +
+      lrnStat('Шинж чанар', st.features || 0) +
+      lrnStat('Загварын төлөв', st.modelActive ? 'Идэвхтэй' : ((st.needsMoreExamples || 0) + ' жишээ дутуу')) +
+      '</div>';
+
+    // Шинэ түлхүүр үгийн санал
+    html += '<div style="font-weight:600;margin:18px 0 8px;">💡 Шинэ түлхүүр үгийн санал</div>';
+    if (!vocab.length) {
+      html += '<div class="feed-empty" style="padding:14px;">Одоогоор санал алга.<br>' +
+              'Хэрэглэгчид шинэ үгээр асууж эхлэхэд bot өөрөө илрүүлж энд санал болгоно.</div>';
+    } else {
+      html += '<div style="font-size:12px;color:#888;margin-bottom:10px;">' +
+              'Bot эдгээр үгсийг тухайн сэдэвтэй холбоотой гэж ажиглав. Зөвшөөрсний дараа ' +
+              'knowledge/topics.js-д гараар нэмбэл дүрэм болж, илүү хурдан бөгөөд найдвартай ажиллана.</div>';
+      html += vocab.map(function (v) {
+        return '<div class="feed-item">' +
+          '<div class="feed-avatar unh">' + v.evidence + '×</div>' +
+          '<div class="feed-main">' +
+            '<div class="feed-name">"' + esc(v.term) + '" &rarr; <b>' + esc(v.topicId) + '</b></div>' +
+            '<div class="feed-meta">' + v.sessions + ' өөр хэрэглэгч · жишээ: ' +
+              esc((v.examples && v.examples[0]) || '') + '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button class="btn-resolve" onclick="vocabAction(\'approve\',\'' + esc(v.term) +
+              '\',\'' + esc(v.topicId) + '\')">✓ Зөв</button>' +
+            '<button class="btn-resolve" style="opacity:.6" onclick="vocabAction(\'reject\',\'' +
+              esc(v.term) + '\',\'' + esc(v.topicId) + '\')">✕ Буруу</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // Сурсан хэллэгүүд
+    html += '<div style="font-weight:600;margin:22px 0 8px;">🧠 Сурсан хэллэгүүд</div>';
+    if (!phrases.length) {
+      html += '<div class="feed-empty" style="padding:14px;">Хараахан юу ч сураагүй байна.<br>' +
+              'Хэрэглэгчидтэй ярих тусам энд бөглөгдөнө.</div>';
+    } else {
+      html += '<div style="font-size:12px;color:#888;margin-bottom:10px;">' +
+              'Bot эдгээр өгүүлбэрийг ямар сэдэв гэж ойлгодог болсныг харуулав. Буруу байвал мартуулна уу.</div>';
+      html += phrases.map(function (p) {
+        return '<div class="feed-item">' +
+          '<div class="feed-avatar">' + p.strength + '</div>' +
+          '<div class="feed-main">' +
+            '<div class="feed-name">"' + esc(p.example || p.signature) + '"</div>' +
+            '<div class="feed-meta">&rarr; ' + esc(p.topicId) + ' · хүч: ' + p.strength + '</div>' +
+          '</div>' +
+          '<button class="btn-resolve" style="opacity:.6" onclick="forgetPhrase(\'' +
+            esc(p.signature) + '\')">🗑 Мартуулах</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    feed.innerHTML = html;
+    return;
+  }
+
   let items = [];
   if (tab === 'applications') {
     items = (dashboardData.recentApplications || []).map(a => ({
@@ -1636,6 +1824,53 @@ function switchTab(tab, el) {
       </div>
     </div>
   `).join('');
+}
+
+// 🎓 Товч үзүүлэлтийн хайрцаг
+function lrnStat(label, value) {
+  return '<div style="flex:1;min-width:130px;background:rgba(255,255,255,.04);' +
+    'border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px 14px;">' +
+    '<div style="font-size:11px;color:#8b93a7;text-transform:uppercase;letter-spacing:.5px;">' +
+    esc(label) + '</div>' +
+    '<div style="font-size:20px;font-weight:700;margin-top:4px;">' + esc(String(value)) + '</div>' +
+    '</div>';
+}
+
+// 🎓 Түлхүүр үгийн саналыг зөвшөөрөх / татгалзах
+async function vocabAction(action, term, topicId) {
+  try {
+    const key = getAdminKey();
+    if (!key) { showLock(); return; }
+    const res = await fetch('/api/learning/vocab/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+      body: JSON.stringify({ term: term, topicId: topicId })
+    });
+    if (!res.ok) throw new Error('failed');
+    await loadAll();
+    switchTab('learning', document.querySelector('.tab.active'));
+  } catch (e) {
+    alert('Хадгалж чадсангүй. Сервер ажиллаж байгаа эсэхийг шалгана уу.');
+  }
+}
+
+// 🎓 Буруу сурсан хэллэгийг мартуулах
+async function forgetPhrase(signature) {
+  if (!confirm('Энэ хэллэгээс сурсныг устгах уу?')) return;
+  try {
+    const key = getAdminKey();
+    if (!key) { showLock(); return; }
+    const res = await fetch('/api/learning/forget', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+      body: JSON.stringify({ signature: signature })
+    });
+    if (!res.ok) throw new Error('failed');
+    await loadAll();
+    switchTab('learning', document.querySelector('.tab.active'));
+  } catch (e) {
+    alert('Устгаж чадсангүй.');
+  }
 }
 
 // Бүлгийг "шийдсэн" болгох — topics.js-д түлхүүр үгээ нэмсний ДАРАА дарна

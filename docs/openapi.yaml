@@ -1,0 +1,536 @@
+openapi: 3.1.0
+
+# ═══════════════════════════════════════════════════════════════
+# СТАНДАРТ ГЭРЭЭ — зээлийн байгууллагын систем ямар байх ёстой вэ
+# ═══════════════════════════════════════════════════════════════
+#
+# ЭНЭ ФАЙЛЫН ЗОРИЛГО:
+#   Зээлийн байгууллагын програмист ЯМАР Ч ХЭЛЭЭР энэ гэрээг
+#   хэрэгжүүлбэл chatbot ямар ч тохиргоогүйгээр шууд ажиллана.
+#
+#   Энэ файлаас 50+ хэлний клиент код АВТОМАТААР үүсгэж болно:
+#
+#     openapi-generator-cli generate -i openapi.yaml -g php     -o ./php
+#     openapi-generator-cli generate -i openapi.yaml -g java    -o ./java
+#     openapi-generator-cli generate -i openapi.yaml -g csharp  -o ./csharp
+#     openapi-generator-cli generate -i openapi.yaml -g python  -o ./python
+#     openapi-generator-cli generate -i openapi.yaml -g go      -o ./go
+#
+# ⚠️ ЭНЭ ГЭРЭЭГ ДАГАХ НЬ ЗААВАЛ БИШ.
+#   Дагахгүй бол holbogch (connector) тохиргоогоор ямар ч хэлбэрийн
+#   API-тай холбогдоно. Энэ гэрээ бол ХАМГИЙН ХЯЛБАР зам.
+# ═══════════════════════════════════════════════════════════════
+
+info:
+  title: Зээлийн байгууллагын стандарт API
+  version: "1.0.0"
+  description: |
+    Chatbot энэ гэрээгээр байгууллагын системээс өгөгдөл авна.
+
+    **Хамгийн бага шаардлага** — эдгээр 2 хаяг байхад chatbot ажиллана:
+      * `GET /api/customers/search`
+      * `GET /api/loans/customer/{customerId}`
+
+    Бусад нь нэмэлт боломж нээнэ (сунгалт, хаалт, шинэ хүсэлт).
+
+    ### Талбарын нэр таарахгүй бол
+    Санаа зоволтгүй. Chatbot-ын холбогч давхарга 200+ түгээмэл нэрийг
+    ӨӨРӨӨ таьна (`loan_amount`, `principal`, `зээлийн_дүн`, `СуммаКредита` …).
+    Танихгүй нэрийг `map` тохиргоогоор зааж өгнө.
+
+    ### Огнооны АНХААРУУЛГА
+    `03/04/2024` гэсэн бичиглэл хоёрдмол утгатай. **ISO 8601**
+    (`2024-01-15`) ашиглана уу. Өөр хэлбэр ашиглах бол холбогчийн
+    тохиргоонд `dateOrder` заана.
+
+servers:
+  - url: https://api.таны-байгууллага.mn
+    description: Байгууллагын сервер
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Харилцагч
+  - name: Зээл
+  - name: Гүйлгээ
+  - name: Байгууллага
+
+paths:
+  # ═══════════════════════════════════════════════════════════
+  /api/customers/search:
+    get:
+      tags: [Харилцагч]
+      summary: Харилцагч хайх (ЗААВАЛ)
+      description: |
+        Утас, регистрийн дугаар, эсвэл харилцагчийн кодоор хайна.
+        Олдоогүй бол **404** буцаана — хоосон объект БИШ.
+
+        ⚠️ Олдоогүй (404) ба систем унтарсан (5xx) хоёрыг ЗААВАЛ
+        ялгана. Хоёуланг нь ижилхэн буцаавал chatbot жинхэнэ
+        харилцагчид "та манай харилцагч биш" гэж худал хэлнэ.
+      operationId: searchCustomer
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+          description: Утас, регистр, эсвэл харилцагчийн код
+          example: "99112233"
+      responses:
+        '200':
+          description: Олдлоо
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer: { $ref: '#/components/schemas/Customer' }
+              example:
+                customer:
+                  customer_id: "C-77"
+                  name: "Батболд"
+                  register_number: "УБ95011234"
+                  phone: "99112233"
+                  classification: "A"
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  # ═══════════════════════════════════════════════════════════
+  /api/loans/customer/{customerId}:
+    get:
+      tags: [Зээл]
+      summary: Харилцагчийн зээлүүд (ЗААВАЛ)
+      description: |
+        Тухайн харилцагчийн БҮХ зээлийг буцаана (идэвхтэй ба хаагдсан).
+        Зээлгүй бол хоосон массив — 404 БИШ.
+      operationId: getCustomerLoans
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Зээлийн жагсаалт
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  loans:
+                    type: array
+                    items: { $ref: '#/components/schemas/Loan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  # ═══════════════════════════════════════════════════════════
+  /api/loans/{loanNumber}:
+    get:
+      tags: [Зээл]
+      summary: Зээлийн дэлгэрэнгүй
+      operationId: getLoanDetails
+      parameters:
+        - name: loanNumber
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Зээлийн мэдээлэл
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  loan: { $ref: '#/components/schemas/Loan' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ═══════════════════════════════════════════════════════════
+  /api/transactions/extension:
+    post:
+      tags: [Гүйлгээ]
+      summary: Зээл сунгах хүсэлт
+      description: |
+        ⚠️ **Idempotency-Key толгойг ЗААВАЛ дэмжинэ.**
+
+        Сүлжээ тасарвал chatbot хүсэлтийг дахин илгээнэ. Хэрэв
+        та түлхүүрийг санахгүй бол нэг харилцагчийн зээл ХОЁР удаа
+        сунгагдана. Ижил түлхүүртэй хүсэлт дахин ирвэл шинээр
+        бүртгэлгүйгээр ӨМНӨХ хариуг буцаана.
+      operationId: submitExtension
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtensionRequest' }
+      responses:
+        '200':
+          description: Хүлээн авлаа
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResult' }
+        '409':
+          description: Нөхцөл хангахгүй (журмаар зөвшөөрөгдөхгүй)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/transactions/closure:
+    post:
+      tags: [Гүйлгээ]
+      summary: Зээл хаах хүсэлт
+      operationId: submitClosure
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClosureRequest' }
+      responses:
+        '200':
+          description: Хүлээн авлаа
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResult' }
+
+  /api/applications:
+    post:
+      tags: [Гүйлгээ]
+      summary: Шинэ зээлийн хүсэлт
+      operationId: submitApplication
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationRequest' }
+      responses:
+        '200':
+          description: Хүлээн авлаа
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransactionResult' }
+
+  # ═══════════════════════════════════════════════════════════
+  /api/organization:
+    get:
+      tags: [Байгууллага]
+      summary: Байгууллагын дүрэм журам, бүтээгдэхүүн
+      description: |
+        **Энэ бол хамгийн чухал нэмэлт хаяг.**
+
+        Chatbot энэ хаягаас таны байгууллагын ДҮРЭМ ЖУРМЫГ уншиж,
+        хариултаа тэрхүү журмын дагуу өгнө. Байхгүй бол chatbot
+        журамтай холбоотой асуултад "тодорхойгүй" гэж хариулна —
+        **зохиож хэлэхгүй**.
+
+        Жишээ: "хугацаа хэтэрсэн зээлийг хэдэн хоног хүртэл сунгах вэ"
+        гэдгийг зээлийн газар бүр ӨӨРӨӨР тогтоодог. Chatbot таамаглаж
+        болохгүй — та энд бичиж өгнө.
+      operationId: getOrganization
+      responses:
+        '200':
+          description: Байгууллагын профайл
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organization' }
+
+  /health:
+    get:
+      tags: [Байгууллага]
+      summary: Систем ажиллаж байгаа эсэх
+      security: []
+      responses:
+        '200':
+          description: Хэвийн
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+# ═══════════════════════════════════════════════════════════════
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        `Authorization: Bearer <token>`
+
+        Өөр хэлбэр ашиглаж болно (API key, Basic, HMAC, OAuth2) —
+        холбогчийн `auth` тохиргоонд зааж өгнө.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string }
+      description: |
+        Давтагдашгүй түлхүүр. Ижил түлхүүртэй хүсэлт хоёр дахь удаа
+        ирвэл ШИНЭЭР бүртгэхгүй, өмнөх хариуг буцаана.
+
+  responses:
+    NotFound:
+      description: Олдсонгүй
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Нэвтрэх эрхгүй
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: |
+        Систем түр ажиллахгүй. Chatbot үүнийг "олдсонгүй"-тэй
+        ХОЛИХГҮЙ — хэрэглэгчид "систем түр завгүй" гэж үнэнээр хэлнэ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    # ───────────────────────────────────────────────────────
+    Customer:
+      type: object
+      required: [customer_id, name]
+      properties:
+        customer_id:
+          type: string
+          description: Харилцагчийн давтагдашгүй код
+        name:
+          type: string
+          example: Батболд
+        register_number:
+          type: string
+          example: УБ95011234
+        phone:
+          type: string
+          description: 8 оронтой. Улсын код (+976) байж болно — автоматаар хасагдана.
+          example: "99112233"
+        classification:
+          $ref: '#/components/schemas/Classification'
+
+    # ───────────────────────────────────────────────────────
+    Loan:
+      type: object
+      required: [loan_number, amount]
+      description: |
+        Зөвхөн `loan_number` ба `amount` заавал. Бусад талбар байвал
+        chatbot илүү ухаалаг хариулна.
+
+        **Chatbot бүрэн ажиллахад хэрэгтэй талбарууд:**
+        `remaining_balance`, `monthly_payment`, `overdue_days`,
+        `due_date`, `total_months`, `paid_months`
+      properties:
+        loan_number:
+          type: string
+          example: LN-2024-0001
+        customer_id: { type: string }
+        amount:
+          type: number
+          description: Анх олгосон үндсэн дүн (₮)
+          example: 3000000
+        remaining_balance:
+          type: number
+          description: Одоогийн үлдэгдэл (₮)
+          example: 1500000
+        monthly_payment:
+          type: number
+          example: 300000
+        monthly_rate:
+          type: number
+          description: Сарын хүү (хувиар, ж? 2.5 = 2.5%)
+          example: 2.5
+        total_months:
+          type: integer
+          example: 12
+        paid_months:
+          type: integer
+          example: 5
+        consecutive_ontime_months:
+          type: integer
+          description: Дараалан цагтаа төлсөн сарын тоо (хөнгөлөлт тооцоход)
+          example: 5
+        overdue_days:
+          type: integer
+          description: Хугацаа хэтэрсэн хоног. Хэтрээгүй бол 0.
+          example: 0
+        classification:
+          $ref: '#/components/schemas/Classification'
+        status:
+          $ref: '#/components/schemas/LoanStatus'
+        start_date:
+          type: string
+          format: date
+          description: "⚠️ ISO 8601 (YYYY-MM-DD) ашиглана уу"
+          example: "2024-01-15"
+        due_date:
+          type: string
+          format: date
+          example: "2025-01-15"
+        next_payment_date:
+          type: string
+          format: date
+          example: "2024-09-15"
+        payment_bank:
+          type: string
+          description: |
+            ⚠️ Дансны дугаарыг энд бүү бичээрэй. Chatbot дансны дугаарыг
+            зөвхөн `/api/organization`-оос авна — буруу данс руу мөнгө
+            явуулах эрсдэлээс сэргийлнэ.
+          example: Хаан банк
+        payment_account: { type: string }
+        currentMonthInterest:
+          type: number
+          description: Энэ сард төлөх хүүгийн дүн
+        totalPaid:
+          type: number
+          description: Нийт төлсөн дүн
+        totalToClose:
+          type: number
+          description: Бүрэн хаахад төлөх дүн
+        penalty_amount:
+          type: number
+          description: Хуримтлагдсан алданги
+
+    # ───────────────────────────────────────────────────────
+    Classification:
+      type: string
+      enum: [A, B, C, D, E]
+      description: |
+        Монголбанкны зээлийн ангилал.
+        Өөр код ашигладаг бол (1-5, normal/substandard, хэвийн/чанаргүй)
+        chatbot автоматаар хөрвүүлнэ.
+      example: A
+
+    LoanStatus:
+      type: string
+      enum: [active, closed, overdue, default]
+      description: |
+        Өөр нэршил ашигладаг бол (1/0, DISBURSED, Идэвхтэй, PAID_OFF)
+        автоматаар хөрвүүлнэ.
+      example: active
+
+    # ───────────────────────────────────────────────────────
+    ExtensionRequest:
+      type: object
+      required: [loan_number]
+      properties:
+        loan_number: { type: string }
+        customer_id: { type: string }
+        months:
+          type: integer
+          description: Хэдэн сараар сунгах
+          example: 3
+        reason: { type: string }
+        channel:
+          type: string
+          enum: [web, facebook, instagram]
+        requested_at:
+          type: string
+          format: date-time
+
+    ClosureRequest:
+      type: object
+      required: [loan_number]
+      properties:
+        loan_number: { type: string }
+        customer_id: { type: string }
+        amount:
+          type: number
+          description: Хаахад төлөх дүн
+        channel: { type: string }
+        requested_at:
+          type: string
+          format: date-time
+
+    ApplicationRequest:
+      type: object
+      required: [name, phone, amount]
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        register_number: { type: string }
+        amount: { type: number }
+        months: { type: integer }
+        purpose: { type: string }
+        income: { type: number }
+        channel: { type: string }
+
+    TransactionResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        reference:
+          type: string
+          description: Байгууллагын талд үүссэн бүртгэлийн дугаар
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        message: { type: string }
+
+    # ───────────────────────────────────────────────────────
+    Organization:
+      type: object
+      description: |
+        Chatbot энд бичсэн ДҮРМИЙН ДАГУУ хариулна. Энд байхгүй
+        зүйлийг **зохиож хэлэхгүй** — "байгууллагаас тодруулна уу"
+        гэж хэлнэ.
+      properties:
+        name: { type: string, example: "Жишээ Зээл ХХК" }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string, example: "Хэрэглээний зээл" }
+              monthly_rate: { type: number, example: 2.5 }
+              min_amount: { type: number }
+              max_amount: { type: number }
+              min_months: { type: integer }
+              max_months: { type: integer }
+        policies:
+          type: object
+          description: |
+            Түлхүүр–утга хосууд. Chatbot-ын мэддэг түлхүүрүүд:
+
+            | Түлхүүр | Утга |
+            |---|---|
+            | `age.min` / `age.max` | Зээлдэгчийн нас |
+            | `extension.maxOverdueDays` | Хэдэн хоног хэтэрсэн зээлийг сунгах вэ |
+            | `extension.maxTimes` | Хэдэн удаа сунгаж болох вэ |
+            | `extension.feePercent` | Сунгалтын шимтгэл |
+            | `penalty.dailyPercent` | Өдрийн алданги |
+            | `penalty.graceDays` | Алданги эхлэх хүртэлх хоног |
+            | `payment.accounts` | Төлбөр хүлээн авах данснууд |
+            | `income.minMonthly` | Хамгийн бага цалин |
+
+            ⚠️ Энд байхгүй дүрмийг chatbot **ЗОХИОХГҮЙ**. Жишээ нь
+            "эхний 7 хоногт алданги тооцохгүй" гэдэг нь БҮХ зээлийн
+            газарт үнэн БИШ — та бичиж өгөөгүй бол chatbot дуугарахгүй.
+          additionalProperties: true
+          example:
+            age.min: 21
+            age.max: 60
+            extension.maxOverdueDays: 30
+            penalty.dailyPercent: 0.5
+            payment.accounts:
+              - bank: Хаан банк
+                account: "5xxxxxxxxx"
+                name: "Жишээ Зээл ХХК"
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+        code: { type: string }

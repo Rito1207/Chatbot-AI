@@ -10,10 +10,53 @@
 // ═══════════════════════════════════════════════════
 
 const axios = require('axios');
-const { processMessage } = require('./chat');
+const { processMessage, getReplyMeta } = require('./chat');
+const aggregator = require('../services/aggregator');
 
 const FB_API = 'https://graph.facebook.com/v18.0/me/messages';
 const FB_TOKEN = process.env.FB_PAGE_ACCESS_TOKEN;
+
+// ═══════════════════════════════════════════════════
+// 🔁 ДАВХАРДСАН EVENT ШҮҮХ
+// ═══════════════════════════════════════════════════
+// Facebook 20 секундэд 200 хариу аваагүй бол ижил event-ийг ДАХИН
+// илгээдэг. Хамгаалалтгүй бол хэрэглэгч нэг мессежээ 2-3 удаа
+// боловсруулуулж, урсгал (нэр→регистр→утас) эмх замбараагүй болно.
+const seenMessages = new Map();   // mid → цаг
+const MID_TTL_MS = 10 * 60 * 1000;
+
+function alreadyHandled(mid) {
+  if (!mid) return false;
+  const now = Date.now();
+  if (seenMessages.size > 5000) {
+    for (const [k, t] of seenMessages) if (now - t > MID_TTL_MS) seenMessages.delete(k);
+  }
+  if (seenMessages.has(mid)) return true;
+  seenMessages.set(mid, now);
+  return false;
+}
+
+// ═══════════════════════════════════════════════════
+// 🚦 ХЭРЭГЛЭГЧ ТУС БҮРИЙН ДАРААЛАЛ
+// ═══════════════════════════════════════════════════
+// Хэрэглэгч хурдан 2 мессеж бичихэд хоёулаа ЗЭРЭГ боловсрогдож,
+// нэг нь нөгөөгийнхөө session төлөвийг дардаг байв (жишээ: регистр
+// бичих алхамд байхад өмнөх мессежийн хариу төлвийг ухраадаг).
+// Хэрэглэгч бүрийн мессежийг ДАРААЛЛААР нь боловсруулна.
+const userQueues = new Map();
+
+function enqueue(userId, task) {
+  const prev = userQueues.get(userId) || Promise.resolve();
+  const next = prev.then(task, task).catch(err =>
+    console.error('❌ FB дараалал алдаа:', err.message)
+  );
+  userQueues.set(userId, next);
+  // Дууссаны дараа цэвэрлэнэ (Map хэт томрохгүй)
+  next.finally(() => {
+    if (userQueues.get(userId) === next) userQueues.delete(userId);
+  });
+  return next;
+}
 
 // ───────────────────────────────────────────────────
 // Үндсэн товчнууд — зөвхөн эхний цэс эсвэл "ойлгосонгүй" үед
@@ -75,7 +118,20 @@ function isLoanActionPrompt(reply) {
 // ───────────────────────────────────────────────────
 // Хариултын төрөлд тохирох товчнуудыг сонгох
 // ───────────────────────────────────────────────────
-function pickButtons(reply) {
+// 🆕 ЭХЛЭЭД ТАРХИНЫ ТОДОРХОЙ САНАЛЫГ АВНА.
+// Өмнө нь товчнуудыг хариултын ТЕКСТЭЭС regex-ээр таамагладаг байсан
+// нь эмзэг байв — хариултын үг өөрчлөгдөхөд товч алга болдог. Одоо
+// dialogue.js "энэ хариултын дараа юу санал болгох" гэдгээ өөрөө хэлнэ.
+// Regex таамаглал нь зөвхөн урсгал доторх (тархи оролцоогүй) хариултад
+// нөөц болж үлдэнэ.
+function pickButtons(reply, sessionId) {
+  if (sessionId) {
+    const meta = getReplyMeta(sessionId);
+    if (meta && Array.isArray(meta.suggestions) && meta.suggestions.length) {
+      return meta.suggestions;
+    }
+  }
+
   // Хэрэглэгч бичих ёстой үед товч байх ёсгүй
   if (isInputExpected(reply)) return null;
 
@@ -193,29 +249,81 @@ async function sendFBMessageWithButtons(recipientId, text, buttons) {
 }
 
 // ───────────────────────────────────────────────────
-// Хариултыг ухаалгаар илгээх (урт мессеж → хэсэгчилнэ)
+// Урт мессежийг УТГААР нь хуваах
 // ───────────────────────────────────────────────────
-async function sendSmartReply(recipientId, reply) {
-  const buttons = pickButtons(reply);
+// Хуучин код 1900 тэмдэгт тутамд шууд огтолдог байсан тул үг, бүр
+// тоон утга дундуур тасардаг байв ("1,500,0" / "00₮"). Одоо эхлээд
+// догол мөрөөр, шаардлагатай бол мөрөөр, эцэст нь л хүчээр огтолно.
+const FB_LIMIT = 1900;
 
-  // Урт мессеж — 2000 тэмдэгтээс илүү бол хувааж илгээх (FB-ийн limit)
-  if (reply.length > 1900) {
-    const parts = reply.match(/[\s\S]{1,1900}/g);
-    for (let i = 0; i < parts.length; i++) {
-      const isLast = i === parts.length - 1;
-      if (isLast && buttons) {
-        await sendFBMessageWithButtons(recipientId, parts[i], buttons);
-      } else {
-        await sendFBMessage(recipientId, parts[i]);
+function splitMessage(text, limit = FB_LIMIT) {
+  if (text.length <= limit) return [text];
+
+  const parts = [];
+  let current = '';
+
+  const flush = () => { if (current.trim()) parts.push(current.trim()); current = ''; };
+
+  for (const block of text.split(/\n\n+/)) {
+    // Багтаж байвал энэ хэсэгт залгана
+    if (!current || (current.length + 2 + block.length) <= limit) {
+      if (block.length <= limit) {
+        current = current ? current + '\n\n' + block : block;
+        continue;
       }
-      // Хэт хурдан илгээхээс зайлсхийх
-      if (!isLast) await new Promise(r => setTimeout(r, 500));
+    } else if (block.length <= limit) {
+      flush();
+      current = block;
+      continue;
     }
-  } else {
-    if (buttons) {
-      await sendFBMessageWithButtons(recipientId, reply, buttons);
+
+    // Догол мөр өөрөө хэт урт — мөрөөр нь хуваана.
+    // ⚠️ Энд flush ХИЙХГҮЙ: толгой мөр (жишээ: "📋 Гарчиг") дангаараа
+    //    тусдаа мессеж болж явахгүйн тулд өмнөх агуулгадаа наалдана.
+    for (const line of block.split('\n')) {
+      const sep = current ? '\n' : '';
+      if (current.length + sep.length + line.length <= limit) {
+        current += sep + line;
+      } else {
+        flush();
+        // Мөр ч хэт урт бол хүчээр (маш ховор)
+        if (line.length > limit) {
+          for (let i = 0; i < line.length; i += limit) parts.push(line.slice(i, i + limit));
+        } else {
+          current = line;
+        }
+      }
+    }
+  }
+  flush();
+  return parts.length ? parts : [text.slice(0, limit)];
+}
+
+// Хүн шиг бичих хугацаа — урт хариултад арай удаан "бичнэ"
+// (шууд хариулах нь роботлог мэдрэмж төрүүлдэг)
+function typingDelay(text) {
+  const ms = Math.min(1800, 350 + text.length * 4);
+  return new Promise(r => setTimeout(r, ms));
+}
+
+// ───────────────────────────────────────────────────
+// Хариултыг ухаалгаар илгээх
+// ───────────────────────────────────────────────────
+async function sendSmartReply(recipientId, reply, opts = {}) {
+  const buttons = pickButtons(reply, opts.sessionId || recipientId);
+  const parts = splitMessage(reply);
+
+  for (let i = 0; i < parts.length; i++) {
+    const isLast = i === parts.length - 1;
+    if (isLast && buttons) {
+      await sendFBMessageWithButtons(recipientId, parts[i], buttons);
     } else {
-      await sendFBMessage(recipientId, reply);
+      await sendFBMessage(recipientId, parts[i]);
+    }
+    // Хэсгүүдийн хооронд бичиж буй мэт завсарлага
+    if (!isLast) {
+      await typingOn(recipientId);
+      await new Promise(r => setTimeout(r, 600));
     }
   }
 }
@@ -239,38 +347,89 @@ async function handleFBWebhook(req, res) {
       const senderId = event.sender?.id;
       if (!senderId) continue;
 
-      try {
-        // ── 1. POSTBACK (Get Started, Persistent Menu гэх мэт) ──
-        if (event.postback) {
-          await handlePostback(senderId, event.postback);
+      // ── 0. ШҮҮЛТҮҮД ────────────────────────────────────────
+      // Хуудас өөрөө илгээсэн мессежийн цуурай — боловсруулбал
+      // өөртэйгөө ярилцах давталтад орно
+      if (event.message?.is_echo) continue;
+      // "Хүлээн авлаа" / "уншлаа" мэдэгдлүүд — хариу шаардахгүй
+      if (event.delivery || event.read) continue;
+      // Давхардсан хүргэлт (FB retry)
+      if (alreadyHandled(event.message?.mid)) {
+        console.log('↩️ Давхардсан FB мессеж алгаслаа:', event.message.mid);
+        continue;
+      }
+
+      // 🧩 Нийлүүлсэн мессежийг дарааллаар боловсруулагч
+      const aggKey = 'fb-legacy:' + senderId;
+      const deliver = ({ text, attachments }) => {
+        enqueue(senderId, async () => {
+          try {
+            await handleMessage(senderId, text,
+              attachments && attachments.length ? { attachments } : {});
+          } catch (err) {
+            console.error('❌ FB event боловсруулах алдаа:', err.message);
+            try {
+              await sendFBMessage(senderId, 'Уучлаарай, түр зуурын алдаа гарлаа. Дахин бичээд үзээрэй.');
+            } catch (e) { /* ignore */ }
+          }
+        });
+      };
+
+      // ── 1-2. POSTBACK / QUICK REPLY — товч дарсан тул хүлээхгүй.
+      //    Хүлээгдэж буй фрагментүүдийг эхэлж явуулна.
+      if (event.postback || event.message?.quick_reply) {
+        aggregator.flush(aggKey);
+        enqueue(senderId, async () => {
+          try {
+            if (event.postback) return await handlePostback(senderId, event.postback);
+            return await handleMessage(senderId, event.message.quick_reply.payload);
+          } catch (err) {
+            console.error('❌ FB event боловсруулах алдаа:', err.message);
+          }
+        });
+        continue;
+      }
+
+      // ── 3. ХАВСРАЛТ — текстээс ӨМНӨ шалгана ──
+      // ⚠️ Өмнө нь текст эхэлж шалгагддаг тул тайлбартай зургийн
+      //    зураг нь чимээгүй хаягддаг байв. Одоо зураг + тайлбар
+      //    хоёул хамт chat.js-ийн зургийн ойлголт руу орно.
+      if (event.message?.attachments) {
+        const atts = event.message.attachments;
+        const kinds = atts.map(x => x.type);
+        // Зүрх/сайшаалын стикер — эелдэг хариулна
+        if (event.message.sticker_id || kinds.includes('like_heart')) {
+          enqueue(senderId, () =>
+            sendFBMessage(senderId, '😊 Баярлалаа! Асуух зүйл байвал бичээрэй.'));
           continue;
         }
-
-        // ── 2. QUICK REPLY (товч дарсан) ──
-        if (event.message?.quick_reply) {
-          const payload = event.message.quick_reply.payload;
-          await handleMessage(senderId, payload);
+        const images = atts
+          .filter(x => x.type === 'image' && x.payload && x.payload.url)
+          .map(x => ({ type: 'image', url: x.payload.url }));
+        if (images.length) {
+          markSeen(senderId);
+          aggregator.push(aggKey,
+            { text: event.message.text || '', attachments: images }, deliver);
           continue;
         }
+        const what = kinds.includes('audio') ? 'дуу хоолой'
+          : kinds.includes('video') ? 'бичлэг' : 'ийм төрлийн файл';
+        enqueue(senderId, () =>
+          sendFBMessageWithButtons(
+            senderId,
+            `Уучлаарай, ${what} сонсож/үзэж чадахгүй ч бичсэн зүйлийг тань бүрэн ойлгоно. Асуудлаа товчхон бичээд өгөөч.`,
+            MAIN_MENU_BUTTONS
+          ));
+        continue;
+      }
 
-        // ── 3. ENGIIN MESSAGE (текст) ──
-        if (event.message?.text) {
-          await handleMessage(senderId, event.message.text);
-          continue;
-        }
-
-        // ── 4. Бусад event (sticker, attachment г.м.) ──
-        if (event.message?.attachments) {
-          await sendFBMessage(senderId, '🤔 Уучлаарай, би зөвхөн текст мессеж ойлгодог.\n\nТа доорх товчнуудаас сонгоно уу 👇');
-          await sendFBMessageWithButtons(senderId, 'Та юу хиймээр байна?', MAIN_MENU_BUTTONS);
-        }
-      } catch (err) {
-        console.error('❌ FB event боловсруулах алдаа:', err.message);
-        try {
-          await sendFBMessage(senderId, 'Уучлаарай, алдаа гарлаа. Дахин оролдоно уу.');
-        } catch (e) {
-          // ignore
-        }
+      // ── 4. ЭНГИЙН ТЕКСТ → 🧩 ЦУГЛУУЛАГЧ ──
+      // Хүмүүс бодлоо таслаж хэд хэдэн мессежээр бичдэг тул шууд
+      // хариулахгүй: "уншсан" тэмдэг тавьж, сүүлийн фрагментаас хойш
+      // 10 секунд чимээгүй болтол хүлээгээд бүгдийг НЭГ ДОР уншина.
+      if (event.message?.text) {
+        markSeen(senderId);
+        aggregator.push(aggKey, { text: event.message.text }, deliver);
       }
     }
   }
@@ -291,7 +450,7 @@ async function handlePostback(senderId, postback) {
     // Эхний мэндчилгээг processMessage-аар авах
     const reply = await processMessage(senderId, 'сайн байна уу', 'facebook');
     await typingOff(senderId);
-    await sendSmartReply(senderId, reply);
+    await sendSmartReply(senderId, reply, { sessionId: senderId });
     return;
   }
 
@@ -302,7 +461,7 @@ async function handlePostback(senderId, postback) {
 // ───────────────────────────────────────────────────
 // Текст мессеж боловсруулах (үндсэн логик)
 // ───────────────────────────────────────────────────
-async function handleMessage(senderId, text) {
+async function handleMessage(senderId, text, extra = {}) {
   console.log(`💬 FB: ${senderId.slice(0, 8)}... → "${text}"`);
 
   await markSeen(senderId);
@@ -310,7 +469,8 @@ async function handleMessage(senderId, text) {
 
   let reply;
   try {
-    reply = await processMessage(senderId, text, 'facebook');
+    reply = await processMessage(senderId, text, 'facebook', false,
+      { attachments: extra.attachments });
   } catch (err) {
     console.error('❌ processMessage алдаа:', err.message);
     await typingOff(senderId);
@@ -318,8 +478,10 @@ async function handleMessage(senderId, text) {
     return;
   }
 
+  // Хүн шиг богино завсарлага — шууд хариулах нь роботлог мэдрэмж төрүүлдэг
+  await typingDelay(reply);
   await typingOff(senderId);
-  await sendSmartReply(senderId, reply);
+  await sendSmartReply(senderId, reply, { sessionId: senderId });
 }
 
 // ═══════════════════════════════════════════════════
@@ -376,5 +538,7 @@ module.exports = {
   // Туршилтанд хэрэгтэй бол:
   sendFBMessage,
   sendFBMessageWithButtons,
-  sendFBDocument
+  sendFBDocument,
+  splitMessage,
+  pickButtons
 };
