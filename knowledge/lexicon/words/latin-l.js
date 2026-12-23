@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════
-// ЛАТИН БИЧЛЭГ: "l" (латин → кирилл) — 366 үг
+// ЛАТИН БИЧЛЭГ: "l" (латин → кирилл) — 373 үг
 // Формат: "хэлбэр": "үндэс үг"
 // ⚠️ build.js автоматаар үүсгэсэн. Шинэ үг нэмэхдээ roots/*.js-д
 //    нэмээд: node knowledge/lexicon/build.js
@@ -35,11 +35,16 @@ module.exports = {
   "lavlachee": "лавлачээ",
   "lavlachih": "лавлачих",
   "lavlachihaad": "лавлачихаад",
+  "lavlachihaj": "лавлачихаж",
   "lavlachihlaa": "лавлачихлаа",
+  "lavlachihna": "лавлачихна",
   "lavlachihsan": "лавлачихсан",
+  "lavlachij": "лавлачиж",
   "lavlachikh": "лавлачих",
   "lavlachikhaad": "лавлачихаад",
+  "lavlachikhaj": "лавлачихаж",
   "lavlachikhlaa": "лавлачихлаа",
+  "lavlachikhna": "лавлачихна",
   "lavlachikhsan": "лавлачихсан",
   "lavladag": "лавладаг",
   "lavladaggui": "лавладаггүй",
@@ -56,6 +61,8 @@ module.exports = {
   "lavlagaagaasaa": "лавлагаагаасаа",
   "lavlagaagiig": "лавлагаагыг",
   "lavlagaagiin": "лавлагаагын",
+  "lavlagaagui": "лавлагаагүй",
+  "lavlagaaguy": "лавлагаагүй",
   "lavlagaagyg": "лавлагаагыг",
   "lavlagaagyn": "лавлагаагын",
   "lavlagaand": "лавлагаанд",

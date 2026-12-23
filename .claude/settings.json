@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "powershell",
+            "command": "try{$j=[Console]::In.ReadToEnd()|ConvertFrom-Json;$f=$j.tool_input.file_path;if($f){$f=$f.Replace('/','\\');if($f -match '^([A-Za-z]:\\\\Projects\\\\[^\\\\]+)'){$r=$Matches[1];$t=Join-Path $r ('.mtouch_'+[guid]::NewGuid().ToString('N'));New-Item -ItemType File -Path $t|Out-Null;Remove-Item $t -Force}}}catch{}",
+            "timeout": 15,
+            "statusMessage": "Фолдерын огноог шинэчилж байна"
+          }
+        ]
+      }
+    ]
+  }
+}

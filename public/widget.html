@@ -496,9 +496,21 @@ document.addEventListener('paste', e => {
 // Хүмүүс бодлоо таслаж хэд хэдэн мессежээр бичдэг тул мессеж бүрт
 // тусад нь хариулахгүй: сүүлийн мессежээс хойш 10 секунд шинэ юм
 // бичихгүй болтол хүлээгээд бүгдийг НЭГ ДОР илгээж нэг хариу авна.
+//
+// ⚠️ ХҮЛЭЭЖ БАЙХДАА "..." (бичиж байна) дохио ОГТ ГАРГАХГҮЙ —
+//    хүн бичиж дуусаагүй байхад "ойлгочихлоо, хариулж байна" гэсэн
+//    мэдрэмж өгч яаруулдаг байсан. Бот чимээгүй сонсоно; "..." нь
+//    зөвхөн ЖИНХЭНЭ хариу бэлдэж эхлэх мөчид л гарна.
+// Мөн хүн ГАР ДЭЭРЭЭ бичсээр байвал (доорх input сонсогч) тоолол
+// дахин эхэлж, бичиж дуустал нь хүлээнэ.
 // Товч дарахад (бэлэн сонголт) хүлээлгүй шууд илгээнэ.
 const WAIT_MS = 10000;
-const sendBuf = { parts: [], image: null, timer: null, typing: null };
+const sendBuf = { parts: [], image: null, timer: null };
+
+function restartSendTimer() {
+  if (sendBuf.timer) clearTimeout(sendBuf.timer);
+  sendBuf.timer = setTimeout(flushSend, WAIT_MS);
+}
 
 function send(immediate) {
   const text = txt.value.trim();
@@ -510,20 +522,26 @@ function send(immediate) {
 
   if (text) sendBuf.parts.push(text);
   if (image) sendBuf.image = image;
-  if (!sendBuf.typing) sendBuf.typing = addTyping();
-  if (sendBuf.timer) clearTimeout(sendBuf.timer);
 
   if (immediate) return flushSend();
-  sendBuf.timer = setTimeout(flushSend, WAIT_MS);
+  restartSendTimer();
 }
+
+// Хүн үргэлжлүүлэн бичиж байгаа бол — бичиж дуустал нь хүлээнэ
+txt.addEventListener('input', () => {
+  if ((sendBuf.parts.length || sendBuf.image) && txt.value.trim()) {
+    restartSendTimer();
+  }
+});
 
 async function flushSend() {
   if (sendBuf.timer) { clearTimeout(sendBuf.timer); sendBuf.timer = null; }
   const text = sendBuf.parts.join('\n');
   const image = sendBuf.image;
-  const typing = sendBuf.typing;
-  sendBuf.parts = []; sendBuf.image = null; sendBuf.typing = null;
-  if (!text && !image) { if (typing) typing.remove(); return; }
+  sendBuf.parts = []; sendBuf.image = null;
+  if (!text && !image) return;
+  // "..." дохио зөвхөн ОДОО — жинхэнэ хариу бэлдэж эхлэхэд л гарна
+  const typing = addTyping();
 
   try {
     await ensureSession();

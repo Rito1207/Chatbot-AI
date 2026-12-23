@@ -1013,6 +1013,16 @@ async function processMessage(sessionId, userMessage, platform = 'web', _redirec
     // 🚫 Урсгал дундуур "төлөхгүй" гэж татгалзвал — баталгаажуулалт
     //    нэхэж давтахгүй, шууд албан хариу очно (жишээ: identify алхамд
     //    "tulku llr min" гэхэд өмнө нь дугаарын загварыг л давтдаг байв)
+    // 💬 Урсгал дундуур "чат андуурчихжээ" гэвэл — баталгаажуулалт
+    //    нэхэж зовоохгүй, урсгалыг хааж богино "Ойлголоо"
+    if (nlu.wrongChat(normalizedMessage) || nlu.wrongChat(userMessage)) {
+      userStates.delete(sessionId);
+      reply = 'Ойлголоо. 🙂\n\nЗээлийн талаар асуух зүйл гарвал хэзээд бичээрэй.';
+      setMeta(sessionId, { suggestions: [], kind: 'answer' });
+      await db.saveMessage(sessionId, 'assistant', reply, platform);
+      return reply;
+    }
+
     {
       if (nlu.payRefusal(normalizedMessage) || nlu.payRefusal(userMessage)) {
         userStates.delete(sessionId);
@@ -1021,6 +1031,30 @@ async function processMessage(sessionId, userMessage, platform = 'web', _redirec
         const refusal = dialogue.buildRefusalReply(mem, nlu.analyze(normalizedMessage));
         reply = refusal.text;
         setMeta(sessionId, { suggestions: refusal.suggestions, kind: 'answer' });
+        await db.saveMessage(sessionId, 'assistant', reply, platform);
+        return reply;
+      }
+    }
+
+    // 👨‍👩‍👧 Урсгал дундуур ӨӨР ХҮНИЙ зээл рүү шилжвэл ("аавын зээл",
+    //    "хүү маань цэрэгт...") — хуучин урсгалыг хааж, тархиар дахин
+    //    бодуулна. Яриа хүний адил чиглэлээ солино.
+    {
+      const aFam = nlu.analyze(normalizedMessage);
+      const famSwitch = aFam.onBehalfOf &&
+        (aFam.onBehalfOf.genitive ||
+         nlu.deceasedContext(aFam.text) || nlu.awayContext(aFam.text)) &&
+        !/авч өг|гаргуул|гаргаж өг/.test(aFam.text);
+      if (famSwitch) {
+        userStates.delete(sessionId);
+        const brain = dialogue.think(sessionId, normalizedMessage, { analysis: aFam });
+        if (brain && brain.kind === 'flow' && brain.flow === 'myLoan') {
+          saveState(sessionId, { flow: 'myLoan', step: 'identify' });
+          reply = brain.ack || RESPONSES.myLoan.start;
+        } else {
+          reply = (brain && brain.text) || RESPONSES.myLoan.start;
+        }
+        setMeta(sessionId, { suggestions: (brain && brain.suggestions) || [], kind: 'answer' });
         await db.saveMessage(sessionId, 'assistant', reply, platform);
         return reply;
       }
@@ -1103,6 +1137,40 @@ async function processMessage(sessionId, userMessage, platform = 'web', _redirec
       const inline = dialogue.answerInline(nlu.analyze(normalizedMessage));
       if (inline) {
         reply = inline.text + '\n\n➡️ ' + flowReprompt(state);
+        await db.saveMessage(sessionId, 'assistant', reply, platform);
+        return reply;
+      }
+    }
+
+    // 🧠 ЕРӨНХИЙ ШИЛЖИЛТ — УРСГАЛ ДОТОР Ч БҮТЭН ТАРХИ АЖИЛЛАНА
+    // Дээрх тусгай таслагчид (татгалзал, андуурал, гэр бүл) хурдан
+    // зам нь; энд бол ЕРӨНХИЙ зарчим: урсгалын хүлээсэн оролт биш
+    // ЯМАР Ч мессежийг тархи бүрэн ойлголтоор боловсруулж, итгэлтэй
+    // чиглэл (шинэ урсгал, амлалт, тооцоо, хил...) заавал хуучин
+    // урсгалыг орхиж ДАГАНА. Хүн яриагаа хаашаа ч эргүүлж болно —
+    // бот гацахгүй дагадаг. Тодорхой чиглэл гарахгүй бол урсгалдаа
+    // үлдэж асуултаа давтана (доорх алхмууд).
+    if (state && !looksLikeFlowInput(userMessage) && !isFreeTextStep &&
+        !(state.flow === 'myLoan' && state.step === 'action')) {
+      const aFull = nlu.analyze(normalizedMessage);
+      const brain = dialogue.think(sessionId, normalizedMessage, { analysis: aFull, inFlow: true });
+      const intent = brain && brain.meta && brain.meta.intent;
+
+      // Тархи баталгаажуулалтын ШИНЭ чиглэл заав (өөр хүний зээл г.м.)
+      if (brain && brain.kind === 'flow' && brain.flow === 'myLoan' && brain.ack) {
+        userStates.delete(sessionId);
+        saveState(sessionId, { flow: 'myLoan', step: 'identify' });
+        reply = brain.ack;
+        setMeta(sessionId, { suggestions: brain.suggestions || [], kind: 'flow' });
+        await db.saveMessage(sessionId, 'assistant', reply, platform);
+        return reply;
+      }
+      // Тархи ИТГЭЛТЭЙ дүгнэлт гаргав — урсгалаас чухал
+      if (brain && brain.kind === 'answer' &&
+          ['refusal', 'wrongChat', 'promiseRecorded', 'math'].includes(intent)) {
+        userStates.delete(sessionId);
+        reply = brain.text;
+        setMeta(sessionId, { suggestions: brain.suggestions || [], kind: 'answer' });
         await db.saveMessage(sessionId, 'assistant', reply, platform);
         return reply;
       }
@@ -1250,18 +1318,54 @@ async function processMessage(sessionId, userMessage, platform = 'web', _redirec
         //    байгаа мэт мэдрэмж төрүүлнэ. Эхлээд хэлснийг нь хүлээн
         //    авч, дараа нь дугаарыг эелдэгээр дахин асууна.
         const a = nlu.analyze(userMessage);
+
+        // 🔒 "АЛБАТАЙ ЮМ УУ? ЯАГААД ДУГААР ХЭРЭГТЭЙ ЮМ?" — эргэлзэж
+        // буй хүнд загвар ДАВТАХГҮЙ, шалтгааныг нь хүнлэг тайлбарлана.
+        // ⚠️ Хэтэрсэн өртэй, стресстэй хүнд "болих бол буцах" гэж гарц
+        // санал болгох нь байгууллагад шууд алдагдал — оронд нь яагаад
+        // аюулгүй болохыг тайлбарлаж, яриаг ДОТОР нь байлгана.
+        const consentDoubt =
+          /албатай|заавал юу|заавал юм уу|заавал уу|заавал өгөх/.test(a.text) ||
+          (/утас|дугаар|регистр|мэдээлэл/.test(a.text) &&
+           /яагаад|юунд|өгөхгүй|өгмөөргүй|хэлэхгүй|хэлмээргүй|болохгүй юу|чадахгу/.test(a.text)) ||
+          (/чадахгу/.test(a.text) && /албат|заавал/.test(a.text)) ||
+          // Дугаар хүлээж буй энэ алхамд "өгмөөргүй / өгөхгүй бол яах юм"
+          // гэдэг нь ганцхан л утгатай — дугаараа өгөхөөс эргэлзэж байна
+          /өгмөөргүй|өгөхгүй бол|хэлмээргүй|хэлж өгөхгүй/.test(a.text);
+        if (consentDoubt) {
+          reply = 'Ойлголоо — дугаараа өгөхөд эргэлзэж байгааг тань буруутгахгүй. ' +
+            'Яагаад хэрэгтэйг нь тайлбарлая:\n\n' +
+            '🔒 Таны зээлийн үлдэгдэл, гэрээ бол ТАНЫ хувийн мэдээлэл. Бид түүнийг ' +
+            'зөвхөн бүртгэлтэй эзэнд нь л харуулдаг — энэ нь өөр хэн нэгэн таны ' +
+            'нэрээр лавлахаас ТАНЫГ хамгаалж байгаа журам. Дугаар тань зөвхөн ' +
+            'бүртгэл тулгахад ашиглагдана, өөр зорилгоор ашиглагдахгүй.\n\n' +
+            'Дугааргүйгээр ч би танд ерөнхий зүйлсийг хэлж чадна:\n' +
+            '  • "Сунгалт" — сунгалтын журам, нөхцөл\n' +
+            '  • "Алданги" — хэтрэлтийн тооцоо яаж явдаг\n\n' +
+            'Харин яг ТАНЫ дүн, хугацаа, сунгах боломжийг хэлэхийн тулд утас эсвэл ' +
+            'регистр хэрэгтэй. Бэлэн болохоороо л бичээрэй — би энд байна. 🙂';
+          await db.saveMessage(sessionId, 'assistant', reply, platform);
+          return reply;
+        }
+
         let ack = '';
         if (a.hardship || a.emotion.label === 'anxious') {
           ack = 'Ойлголоо. Ийм нөхцөл байдал бүрддэг.\n\n';
         } else if (a.emotion.label === 'angry' || a.vulgar) {
           ack = 'Ойлголоо.\n\n';
         }
+        // ⚠️ Хэтэрсэн өртэй хүнд (collections) "болих бол буцах" гэсэн
+        //    гарц САНАЛ БОЛГОХГҮЙ — тэр нь асуудлаа шийдэлгүй явахыг
+        //    урьсантай адил. Энгийн лавлагаанд л гарцыг хэлнэ.
+        const inCollections = !!(state && state.overdueCase) ||
+          ['overdue', 'paymentIssue', 'promiseToPay', 'refusal'].includes(
+            (dialogue.memoryOf(sessionId).case || {}).type);
         reply = ack +
           'Таны зээлийн мэдээллийг харахын тулд бүртгэлтэй дугаараар тань хайх шаардлагатай.\n\n' +
           '📝 Аль нэгийг нь бичнэ үү:\n' +
           '  • Утасны дугаар — 8 оронтой (жишээ: 99112233)\n' +
-          '  • Регистрийн дугаар — кириллээр (жишээ: УБ95011234)\n\n' +
-          'Болих бол "буцах" гэж бичнэ үү.';
+          '  • Регистрийн дугаар — кириллээр (жишээ: УБ95011234)' +
+          (inCollections ? '' : '\n\nБолих бол "буцах" гэж бичнэ үү.');
       }
       // 🔐 BRUTE-FORCE ХАМГААЛАЛТ: 10 минутад 5-аас олон хайлт хийхийг хориглоно
       else if (!identifyAllowed(sessionId)) {

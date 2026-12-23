@@ -311,12 +311,18 @@ function handleHardship(mem, a) {
   mem.case = mem.case || { type: 'overdue' };
   if (a.overdueDays != null) mem.case.days = a.overdueDays;
 
-  const days = mem.case.days;
+  // 'unknown' нь дотоод тэмдэг — хэрэглэгчид "unknown хоног" гэж
+  // хэвлэгдэж болохгүй, тоогүйтэй адил үзнэ
+  const days = mem.case.days === 'unknown' ? null : mem.case.days;
 
   // ── Хоног мэдэгдэхгүй бол товч тодруулна ──
   if (days == null) {
-    if (/мэдэхгүй|санахгүй|тодорхойгүй/.test(a.text)) {
+    // "мэдэхгүй" болон "албатай юм уу / заавал юу / хэлж чадахгүй"
+    // гэсэн эргэлзэл хоёулаа НЭГ л утгатай: яг хоногоо хэлж чадахгүй.
+    // Шаардаж зовоохгүй — системээс шалгах зам руу шууд оруулна.
+    if (/мэдэхгүй|санахгүй|тодорхойгүй|албатай|заавал юу|заавал юм уу|заавал уу|хэлж чадахгу|чадахгу.{0,8}албат/.test(a.text)) {
       mem.case.days = 'unknown';
+      mem.awaiting = null;   // хоногийн асуулт хаагдлаа — дахин барихгүй
       return {
         kind: 'flow',
         flow: 'myLoan',
@@ -508,6 +514,8 @@ function handleThirdParty(mem, a) {
 // байгууллагын эрх ашгийг шууд зөрчинө: албан ёсны, тодорхой,
 // үр дагаврыг нь бүрэн хэлсэн хариу очно. Татгалзал нь мөн
 // АДМИНД БҮРТГЭГДЭНЭ — дараагийн шатны шийдвэрт нотолгоо болно.
+function policyMod() { return require('../knowledge/policy'); }
+
 function buildRefusalReply(mem, a) {
   const policy = require('../knowledge/policy');
   mem.unknownStreak = 0;
@@ -634,7 +642,7 @@ function buildPromiseReply(mem, a, opts = {}) {
 
   // Хугацаа нь мессежинд аль хэдийн байвал ("цалин ороод төлчихнө",
   // "маргааш төлнө") — дахин асууж ярвиглахгүй, шууд бүртгэнэ
-  const already = parsePromiseDate(a.raw) || parsePromiseDate(a.text);
+  const already = parsePromiseDate(a.text) || parsePromiseDate(a.raw);
   if (already) {
     mem.case.promiseDate = already.iso;
     mem.case.promiseLabel = already.label;
@@ -711,14 +719,33 @@ function parsePromiseDate(raw) {
     const dd = String(dt.getDate()).padStart(2, '0');
     return dt.getFullYear() + '-' + mm + '-' + dd;
   };
+  // Цалин болон "дараа сар"-ын амлалт "маргааш"-аас түрүүнд —
+  // "маргааш цалин авна, дараа сард төлнө" гэвэл төлөх нь сүүлийнх
+  if (/цалин.{0,14}(оро|ирэ|гар|буу|ав)|цалингаа авмагц|цалинтай болмогц/.test(t)) {
+    return { iso: null, label: 'цалин орохоор' };
+  }
+  const nextMonthDay = t.match(/дараа сарын\s*(\d{1,2})/);
+  if (nextMonthDay) {
+    const d1 = new Date(today.getFullYear(), today.getMonth() + 1, parseInt(nextMonthDay[1], 10));
+    const mm1 = String(d1.getMonth() + 1).padStart(2, '0');
+    return { iso: d1.getFullYear() + '-' + mm1 + '-' + String(d1.getDate()).padStart(2, '0'),
+             label: 'дараа сарын ' + nextMonthDay[1] };
+  }
+  if (/дараа сард|ирэх сард|дараа сар багтаа/.test(t)) return { iso: null, label: 'дараа сард' };
+  const thisMonthDay = t.match(/(?:энэ )?сарын\s*(\d{1,2})\s*нд/);
+  if (thisMonthDay) {
+    const dayN = parseInt(thisMonthDay[1], 10);
+    const passed = dayN <= today.getDate();
+    const d2 = new Date(today.getFullYear(), today.getMonth() + (passed ? 1 : 0), dayN);
+    const mm2 = String(d2.getMonth() + 1).padStart(2, '0');
+    return { iso: d2.getFullYear() + '-' + mm2 + '-' + String(d2.getDate()).padStart(2, '0'),
+             label: 'сарын ' + dayN + '-нд' };
+  }
   if (/маргааш|margaash/.test(t)) return { iso: mk(1), label: 'маргааш' };
   if (/нөгөөдөр|нэгээдэр/.test(t)) return { iso: mk(2), label: 'нөгөөдөр' };
   const nDays = t.match(/(\d{1,2})\s*хоног/);
   if (nDays) return { iso: mk(parseInt(nDays[1], 10)), label: nDays[1] + ' хоногийн дараа' };
   if (/энэ долоо хоног|долоо хоногт багтаа/.test(t)) return { iso: mk(7), label: 'энэ долоо хоногт' };
-  if (/цалин.{0,14}(оро|ирэ|гар|буу|ав)|цалингаа авмагц|цалинтай болмогц/.test(t)) {
-    return { iso: null, label: 'цалин орохоор' };
-  }
   const d = mathBrain.parseDate(t);
   if (d) return { iso: d.toISOString().slice(0, 10), label: d.toISOString().slice(0, 10) };
   return null;
@@ -732,6 +759,7 @@ function handleAwaiting(mem, a) {
   // 🚧 "Манайх зөвхөн зээлийн мэдээлэл өгдөг" гэж хэлсний ДАРААХ хариу
   if (w.type === 'scopeProbe') {
     mem.awaiting = null;
+    if (mem.inFlow) return null;   // урсгал доторх яриа — хил хамаагүй
     // "Зээл БИШ ээ, энийг хэлээд өг" — зөрүүдэлж байна → цэвэрхэн хаана
     // ⚠️ Зөвхөн "зээл БИШ" гэсэн шууд үгүйсгэл — "мөнгө алга" мэт
     //    хүндрэлийн үг энд орж болохгүй (тэр нь зээлийн яриа мөн)
@@ -1294,7 +1322,7 @@ function handleUnknown(mem, a) {
 
   // 🚧 Зээлийн ямар ч сэжим алга → сэдвийн хилийн зам
   const nearTopics = TOPICS.rankTopics(a, 3).filter(r => r.score >= 3);
-  if (!nearTopics.length && !isLoanish(a) && isCoherent(a) &&
+  if (!mem.inFlow && !nearTopics.length && !isLoanish(a) && isCoherent(a) &&
       !SERVICE_RE.test(a.text)) {
     // Аль хэдийн баяртай гэсэн бол — богино, эелдэг давталт
     if (mem.scopeClosed) return buildScopeGoodbye(mem, { short: true });
@@ -1375,6 +1403,9 @@ function think(sessionId, rawMessage, opts = {}) {
   mem.lastAt = Date.now();
   mem.turns++;
   mem.sessionId = sessionId;   // сургалтын давхаргад хэрэгтэй
+  // Баталгаажуулалтын урсгал ДОТРООС дуудагдсан бол — хүн угаасаа
+  // зээлийн яриан дотор байгаа тул сэдвийн хил энд ажиллахгүй
+  mem.inFlow = !!opts.inFlow;
 
   // ── Профайл, entity-г ярианы туршид хуримтлуулна ──
   const signals = advisor.readProfileSignals(a);
@@ -1399,6 +1430,21 @@ function think(sessionId, rawMessage, opts = {}) {
   //    хийж чадахгүй зүйл байвал л холбоно.
   if (mem.angerStreak >= 2) mem.angerStreak = 0;
 
+  // ── 0.9 💬 "ЧАТ АНДУУРЧИХЛАА" — андуурлаа хүлээсэн хүнийг чөлөөлнө ──
+  // Буруу чат руу бичснээ өөрөө хэлж байгаа хүнд тайлбар, цэс,
+  // "үйлчилгээ үзүүлдэггүй" гэх юм нуршилгүй — богино "Ойлголоо"
+  // гээд орхино. Дараа нь яаж эргэж орж ирэх нь тэр хүний л хэрэг.
+  if (nlu.wrongChat(a.text) || nlu.wrongChat(a.raw)) {
+    mem.awaiting = null;
+    mem.unknownStreak = 0;
+    return {
+      kind: 'answer',
+      text: 'Ойлголоо. 🙂\n\nЗээлийн талаар асуух зүйл гарвал хэзээд бичээрэй.',
+      suggestions: [],
+      meta: { intent: 'wrongChat', plain: true }
+    };
+  }
+
   // ── 1. Хүлээж байсан хариулт байвал эхлээд түүнийг барина ──
   const awaited = handleAwaiting(mem, a);
   if (awaited) {
@@ -1420,7 +1466,7 @@ function think(sessionId, rawMessage, opts = {}) {
   // дэлгэхгүй, богино эелдэг баяртай. ("тэгээд..." гэж эхэлбэл
   // үргэлжлэлийн зам өмнөх сэдвээ дахин тайлбарладаг байсныг хаана.)
   // Зээлийн бодит асуулт ирвэл доорх хэвийн зам ажиллаж эргэж үйлчилнэ.
-  if (mem.scopeClosed && !isLoanish(a) && !a.hardship && !nlu.payTense(a.text)) {
+  if (!mem.inFlow && mem.scopeClosed && !isLoanish(a) && !a.hardship && !nlu.payTense(a.text)) {
     const rScope = TOPICS.resolve(a);
     if (!rScope.topic || rScope.confidence === 'none' || rScope.confidence === 'low') {
       return buildScopeGoodbye(mem, { short: true });
@@ -1440,10 +1486,22 @@ function think(sessionId, rawMessage, opts = {}) {
     mem.awaiting && mem.awaiting.type === 'overdue' &&
     (a.overdueDays != null || a.entities.months != null ||
      /^\s*\d+\s*(хоног|өдөр|сар)?\s*$/.test(a.text) ||
-     /хэтэр|хоцор|мэдэхгүй|мэдкү|санахгүй|төл|сунга/.test(a.text));
+     /хэтэр|хоцор|мэдэхгүй|мэдкү|санахгүй|төл|сунга|албат|заавал|чадахгу/.test(a.text));
 
-  if (a.hardship || (a.overdueDays != null && /хэтэр|хоцор|төл|сунга/.test(a.text)) ||
-      overdueFollowup) {
+  // "Цалин аваагүй, ДАРАА САРД төлчихнө" — хэтэрсэн гэж хэлээгүй,
+  // харин хэзээ төлөхөө амлаж буй хүнийг "өнөөдөр хэтэрсэн" гэж
+  // андуурахгүй: тодорхой огноотой ирээдүйн амлалт нь хэтрэлтийн
+  // тухай ганц ч үг байхгүй үед амлалтын замаар (1.47) явна.
+  const futurePromiseNoOverdue = (() => {
+    if (/хэтэр|хоцор/.test(a.text)) return false;
+    const pf = nlu.payTense(a.text);
+    return !!(pf && pf.tense === 'future' &&
+      (parsePromiseDate(a.text) || parsePromiseDate(a.raw)));
+  })();
+
+  if (!futurePromiseNoOverdue &&
+      (a.hardship || (a.overdueDays != null && /хэтэр|хоцор|төл|сунга/.test(a.text)) ||
+      overdueFollowup)) {
     mem.unknownStreak = 0;
     const res = handleHardship(mem, a);
     if (res.kind === 'flow') {
@@ -1451,6 +1509,82 @@ function think(sessionId, rawMessage, opts = {}) {
       return res;
     }
     return decorate(mem, a, res);
+  }
+
+  // ── 1.45 👨‍👩‍👧 ГЭР БҮЛИЙН ГИШҮҮНИЙ ӨМНӨӨС ЗЭЭЛ ЛАВЛАХ ──
+  // "Манай хүү өөд болчихжээ, үлдэгдлийг нь мэдэж болох уу",
+  // "хүү маань цэрэгт явчихсан, би өмнөөс нь төлье" — асууж буй хүн
+  // нь зээлдэгч ӨӨРӨӨ БИШ. Ийм үед зээл олгох нөхцөл ярих нь утгагүй
+  // бөгөөд нас барсан тохиолдолд бүр хэрцгий сонсогдоно. Эмгэнэл/
+  // байдлыг нь хүлээн зөвшөөрч, ТУХАЙН ХҮНИЙ мэдээллээр (регистр,
+  // бүртгэлтэй утас) баталгаажуулах урсгал руу оруулна.
+  {
+    const behalf = a.onBehalfOf;
+    const died = nlu.deceasedContext(a.text) || nlu.deceasedContext(a.raw);
+    const away = nlu.awayContext(a.text);
+    // Одоо БАЙГАА зээлийн тухай (үлдэгдэл/төлөлт/данс) ярьж байгаа
+    // эсэх — "хүүдээ зээл АВЧ өгье" бол өөр (нөхцөлийн) асуулт
+    const existingLoan =
+      /үлдэгдэл|улдэгдэл|төлөлт|хуулга|данс|гүйлгээ|хаах|хэтэр|хоцор|төлж өг|төлөөд өг|өмнөөс нь төл|зээлтэй|хэр их зээл|ямар зээлтэй|зээл(?:үүд|нүүд)? б(?:ай|га)гаа|зээл бий|зээл хэд|зээлүүд/.test(a.text);
+    const newLoanAsk = /авч өг|авъя|авах уу|гаргуул|гаргаж өг|зээл олго|хүсэлт гарга/.test(a.text);
+
+    if ((died && (behalf || existingLoan || /зээл|өр(?:[^гөл]|$)/.test(a.text))) ||
+        (away && (behalf || existingLoan) && !newLoanAsk) ||
+        (behalf && existingLoan && !newLoanAsk) ||
+        // "ААВЫН зээл" — харьяалах хэлбэр нь өөрөө БАЙГАА зээлийг заана
+        // ("аавдаа зээл авч өгье" гэж хэн ч "аавын зээл" гэж хэлдэггүй)
+        (behalf && behalf.genitive && !newLoanAsk)) {
+      mem.unknownStreak = 0;
+      const who = behalf ? behalf.label : 'тэр хүн';
+      const whose = behalf ? behalf.possessive : 'тухайн хүний';
+
+      // Данс журамд бүртгэлтэй бол хэлнэ, үгүй бол ЗОХИОХГҮЙ
+      const accounts = policyMod().get('payment.accounts');
+      let accLine;
+      if (accounts.known && accounts.value) {
+        const list = Array.isArray(accounts.value)
+          ? accounts.value.map(x => typeof x === 'string' ? x : `${x.bank}: ${x.account}`)
+          : [String(accounts.value)];
+        accLine = `💳 Төлбөрийг дараах дансанд хийж болно:\n${list.map(x => '   ' + x).join('\n')}\n   Гүйлгээний утгад зээлдэгчийн регистр эсвэл зээлийн дугаарыг бичээрэй.`;
+      } else {
+        accLine = `💳 Төлбөрийн данс, гүйлгээний утга зээл тус бүрд өөр байдаг тул баталгаажуулалтын дараа яг тохирох данс, утгыг нь хамт хэлж өгье.`;
+      }
+
+      let text;
+      if (died) {
+        mem.case = { type: 'familyDeceased', at: Date.now() };
+        text = `Гүн эмгэнэл илэрхийлье. 🕯 Ийм хүнд үед танд аль болох тусалъя.\n\n` +
+          `${whose} зээлийн үлдэгдэл, гэрээний мэдээллийг бүртгэлээр нь шалгаж хэлье — ` +
+          `түүний РЕГИСТРИЙН ДУГААР эсвэл бүртгэлтэй УТАСНЫ ДУГААРЫГ бичээрэй.\n\n` +
+          `Нас барсан зээлдэгчийн гэрээний асуудлыг гэрээ болон холбогдох хуулийн дагуу ` +
+          `гэр бүл, өв залгамжлагчтай хамтран шийдвэрлэдэг тул баталгаажуулсны дараа ` +
+          `хийх алхмуудыг тодорхой хэлж өгье.\n\n` + accLine;
+      } else if (away) {
+        mem.case = { type: 'familyAway', at: Date.now() };
+        text = `Ойлголоо — ${who} ${away.split(' ')[0]} байгаа юм байна. ` +
+          `Та өмнөөс нь үлдэгдлийг лавлах, төлөлт хийх бүрэн боломжтой. 👍\n\n` +
+          `${whose} РЕГИСТРИЙН ДУГААР эсвэл бүртгэлтэй УТАСНЫ ДУГААРЫГ бичээрэй — ` +
+          `зээлийн үлдэгдэл, хуваарийг нь харуулъя.\n\n` + accLine;
+      } else {
+        text = `Ойлголоо — та ${whose} зээлийн мэдээллийг лавлах гэж байна.\n\n` +
+          `${whose} РЕГИСТРИЙН ДУГААР эсвэл бүртгэлтэй УТАСНЫ ДУГААРЫГ бичээрэй — ` +
+          `үлдэгдэл, төлөх хуваарийг нь харуулъя.\n\n` + accLine;
+      }
+      return { kind: 'flow', flow: 'myLoan', topicId: 'myLoan', ack: text };
+    }
+  }
+
+  // ── 1.47 🗓 ОГНООТОЙ ТӨЛӨХ АМЛАЛТ ──
+  // "дараа сарын 5нд төлье болох уу", "сарын 25нд төлчихнө" —
+  // огноо нь хамт ирсэн ирээдүйн амлалтыг сэдвүүд булаахаас өмнө
+  // амлалтын горимоор бүртгэнэ.
+  {
+    const ptF = nlu.payTense(a.text);
+    if (ptF && ptF.tense === 'future' &&
+        (parsePromiseDate(a.text) || parsePromiseDate(a.raw))) {
+      mem.unknownStreak = 0;
+      return buildPromiseReply(mem, a, {});
+    }
   }
 
   // ── 1.5 🗣️ ХОЁРДМОЛ УТГАТАЙ АСУУЛТ БОЛ ТОДРУУЛЖ АСУУНА ──
