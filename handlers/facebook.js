@@ -13,7 +13,8 @@ const axios = require('axios');
 const { processMessage, getReplyMeta } = require('./chat');
 const aggregator = require('../services/aggregator');
 
-const FB_API = 'https://graph.facebook.com/v18.0/me/messages';
+const FB_GRAPH_BASE = 'https://graph.facebook.com/v26.0/me';
+const FB_API = `${FB_GRAPH_BASE}/messages`;
 const FB_TOKEN = process.env.FB_PAGE_ACCESS_TOKEN;
 
 // ═══════════════════════════════════════════════════
@@ -501,7 +502,7 @@ async function setupMessengerProfile() {
   }
 
   try {
-    const profileUrl = 'https://graph.facebook.com/v18.0/me/messenger_profile';
+    const profileUrl = `${FB_GRAPH_BASE}/messenger_profile`;
 
     await axios.post(profileUrl,
       {
