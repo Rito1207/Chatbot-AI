@@ -49,3 +49,9 @@ temp/
 exports/
 *.xlsx
 *.xls
+
+# Portable database and local credentials
+.portable/
+
+# Old nested local clone
+/Chatbot-AI/

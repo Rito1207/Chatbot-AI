@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (!process.env.PORTABLE_DATA_DIR) require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
@@ -247,6 +247,10 @@ app.post('/api/chat', async (req, res) => {
 // ═══════════════════════════════════════════════
 // FACEBOOK MESSENGER WEBHOOK
 // ═══════════════════════════════════════════════
+if (process.env.PORTABLE_DATA_DIR && !process.env.FB_PAGE_ACCESS_TOKEN) {
+  app.all('/webhook/facebook', (req, res) => res.sendStatus(503));
+}
+
 app.get('/webhook/facebook', (req, res) => {
   const {
     'hub.mode': mode,
@@ -1002,14 +1006,27 @@ let syncInterval = null;
 
 // exclusive: true — Windows дээр өөр процесс портыг эзэлсэн байхад
 // чимээгүй "амжилттай" bind болдог алдаанаас сэргийлнэ (SO_EXCLUSIVEADDRUSE)
-const server = app.listen({ port: PORT, exclusive: true }, async () => {
+const host = process.env.PORTABLE_DATA_DIR ? '127.0.0.1' : undefined;
+const server = require('node:http').createServer(app);
+function listen() {
+  server.listen({ port: PORT, host, exclusive: true });
+}
+if (db.pool.ready) {
+  db.pool.ready.then(listen).catch(error => {
+    console.error('Portable database:', error.message);
+    process.exit(1);
+  });
+} else {
+  listen();
+}
+server.once('listening', async () => {
   console.log('\n╔════════════════════════════════════════════╗');
   console.log('║      🤖 Chatbot AI Server                  ║');
   console.log('╠════════════════════════════════════════════╣');
   console.log(`║  🚀 Port: ${PORT}`);
-  console.log(`║  🌐 Chat: http://localhost:${PORT}/widget.html`);
-  console.log(`║  🎛️  Admin: http://localhost:${PORT}/admin.html`);
-  console.log(`║  📊 Stats: http://localhost:${PORT}/api/stats`);
+  console.log(`║  🌐 Chat: http://${host || 'localhost'}:${PORT}/widget.html`);
+  console.log(`║  🎛️  Admin: http://${host || 'localhost'}:${PORT}/admin.html`);
+  console.log(`║  📊 Stats: http://${host || 'localhost'}:${PORT}/api/stats`);
   console.log('╚════════════════════════════════════════════╝\n');
 
   // Ойлгогдоогүй мессежийн хүснэгт байгаа эсэхийг баталгаажуулна
@@ -1057,6 +1074,7 @@ const server = app.listen({ port: PORT, exclusive: true }, async () => {
   } else {
     console.log('ℹ️  Sync идэвхгүй (USE_REAL_API=true болгож идэвхжүүлнэ)');
   }
+  if (process.env.PORTABLE_DATA_DIR) process.send?.('ready');
 });
 
 // Порт эзлэгдсэн үед тодорхой алдаа хэвлээд гарна
@@ -1101,3 +1119,5 @@ function shutdown(signal) {
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
+if (process.env.PORTABLE_DATA_DIR) process.once('disconnect', () => shutdown('disconnect'));

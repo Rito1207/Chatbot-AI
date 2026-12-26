@@ -6,7 +6,9 @@ const loancorp = require('../services/loancorpClient');
 // 🌐 Ямар ч технологитой байгууллагын системтэй холбогдох фасад
 const core = require('../services/coreBanking');
 
-const pool = new Pool({
+const pool = process.env.PORTABLE_DATA_DIR
+  ? require('./portable')
+  : new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === 'production'
     ? { rejectUnauthorized: false }
@@ -20,11 +22,11 @@ const pool = new Pool({
   connectionTimeoutMillis: 5000
 });
 
-pool.on('connect', () => {
+pool.on?.('connect', () => {
   console.log('✅ PostgreSQL-тэй холбогдлоо (chatbotAI)');
 });
 
-pool.on('error', (err) => {
+pool.on?.('error', (err) => {
   console.error('❌ PostgreSQL алдаа:', err);
 });
 

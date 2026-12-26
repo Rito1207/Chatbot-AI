@@ -1,4 +1,4 @@
-require('dotenv').config();
+if (!process.env.PORTABLE_DATA_DIR) require('dotenv').config();
 
 const LOAN_KNOWLEDGE = {
   orgName: process.env.ORGANIZATION_NAME || 'Манай Зээлийн Газар',

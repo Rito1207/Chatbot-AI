@@ -1,5 +1,14 @@
 # 🤖 Chatbot AI болон Virtual орчин — Зээлийн газрын ухаалаг туслах
 
+## Windows x64 дээр суулгах, шинэчлэх
+
+1. [Install-Update.cmd](https://github.com/Rito1207/Chatbot-AI/raw/refs/heads/main/Install-Update.cmd) файлыг татаж ажиллуулна. Интернет хэрэгтэй. Хоёр төслийн `main`, Node.js болон npm багцууд автоматаар сууна.
+2. Нээгдсэн `%LOCALAPPDATA%\RitoChatbot` хавтсаас `Start.cmd` ажиллуулна. [Чат](http://127.0.0.1:3000/widget.html) болон [админ](http://127.0.0.1:3000/admin.html) хуудсыг нээнэ. Түлхүүр нь `Chatbot-AI\.portable\admin-key.txt` файлд байна.
+3. Messenger ашиглах бол асаахаас өмнө `Chatbot-AI\.env` файлд `FB_PAGE_ACCESS_TOKEN`, `FB_VERIFY_TOKEN`, `FB_APP_SECRET` утгуудаа оруулна. ngrok-оо тохируулсны дараа `Start-Ngrok.cmd` ажиллуулна. Meta callback нь `https://<ngrok-domain>/webhook/facebook`.
+4. Шинэчлэхдээ хоёр цонхыг Ctrl+C дарж зогсоогоод суулгасан хавтаснаас `Install-Update.cmd`, дараа нь `Start.cmd` ажиллуулна. `app-A`, `app-B` нь ээлжлэн солигддог кодын хавтаснууд. Хувийн файлаа `%LOCALAPPDATA%\RitoChatbot\Chatbot-AI` дотор хадгална.
+
+Өмнөх Portable ZIP-ээс шилжихдээ серверээ зогсоогоод анх асаахаас өмнө хуучин `Chatbot-AI` доторх `.portable` хавтас болон `.env` файлыг шинэ суулгацын `Chatbot-AI` руу хуулна. Хувилбар бүрийн өгөгдөл тухайн компьютерт хадгалагдана. Анх хоосон сангаар эхэлбэл LoanCorp-ийн жишээ өгөгдөл үүснэ.
+
 > Зээлийн байгууллагын харилцагчийн үйлчилгээг автоматжуулсан AI chatbot систем
 
 ---
